@@ -301,7 +301,7 @@ function mutate(fn,msg){
   }
   throw new Error("conflito ao salvar, tente de novo");
  };
- chain=chain.then(run).catch(e=>{toast("Não foi possível salvar: "+(e.message||e));load()});return chain;
+ chain=chain.then(run).catch(e=>{toast("Não foi possível salvar: "+(e.message||e));load();return false});return chain;
 }
 function apply(d){users=d.users||[];applyCfg(d.config);if($("#dCfg").open)renderUsers();gateCheck();tasks=d.tasks;ponto={};for(const k in d.ponto)ponto[k]=d.ponto[k];comments=d.comments;render()}
 let tasks=[],ponto={},comments=[],view="quadro",openId=null;
@@ -511,7 +511,7 @@ $("#fGate").addEventListener("submit",async e=>{e.preventDefault();const l=norm(
 $("#bLogin2").addEventListener("click",()=>{$("#dLogin").showModal();$("#lP").focus()});
 $("#bSairV").addEventListener("click",()=>{try{localStorage.removeItem("painel_sessao")}catch(x){}gateCheck()});
 function renderUsers(){$("#ulist").innerHTML=users.length?users.map(u=>`<div class="urow"><span><b>${esc(u.login)}</b> <span class="note">· cadastrado em ${fdt(u.createdAt)}</span></span><button class="ghost del" data-rmu="${esc(u.login)}">Remover</button></div>`).join(""):'<p class="note">Nenhum usuário cadastrado. Sem usuários, só você consegue abrir o painel.</p>'}
-$("#fUser").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#uL").value),pw=$("#uP").value;if(!l||!pw)return;if(users.some(u=>u.login===l)&&!(await ask(`O login "${l}" já existe. Trocar a senha dele?`)))return;const salt=uid(),hash=await sha256(salt+":"+pw);await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l);d.users.push({login:l,salt,hash,createdAt:Date.now()})},"Usuário");$("#uL").value="";$("#uP").value="";toast(`Usuário "${l}" cadastrado`)});
+$("#fUser").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#uL").value),pw=$("#uP").value;if(!l||!pw)return;if(users.some(u=>u.login===l)&&!(await ask(`O login "${l}" já existe. Trocar a senha dele?`)))return;const salt=uid(),hash=await sha256(salt+":"+pw);if(await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l);d.users.push({login:l,salt,hash,createdAt:Date.now()})},"Usuário")){$("#uL").value="";$("#uP").value="";toast(`Usuário "${l}" cadastrado`)}});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-rmu]");if(!b||!owner)return;const l=b.dataset.rmu;if(await ask(`Remover o acesso de "${l}"?`))await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l)},"Remove usuário")});
 function applyCfg(c){cfg={...CFG0,...(c||{})};AR={ti:cfg.areasTi&&cfg.areasTi.length?cfg.areasTi:CFG0.areasTi,ped:cfg.areasPed&&cfg.areasPed.length?cfg.areasPed:CFG0.areasPed};
  const fv=$("#fc").value;buildAreas();$("#fc").value=fv;
@@ -525,7 +525,7 @@ $("#bCfg").addEventListener("click",()=>{fillCfg();$("#dCfg").showModal()});
 $("#fCfg").addEventListener("submit",async e=>{e.preventDefault();const lines=v=>[...new Set(v.split("\n").map(x=>x.trim()).filter(Boolean))].slice(0,30);
  const c={nome:$("#cN").value.trim()||CFG0.nome,marca:$("#cM").value.trim(),sub:$("#cS").value.trim(),resp:$("#cR").value.trim()||CFG0.resp,cor:$("#cY").value,jd:+$("#cJ").value||0,js:+$("#cW").value||0,autoPause:$("#cAP").checked,autoIn:$("#cAI").checked,one:$("#cOne").checked,areasTi:lines($("#cAT").value),areasPed:lines($("#cAPd").value),upd:+$("#cU").value,doneLim:Math.max(5,+$("#cDL").value||30),showTime:$("#cHT").checked};
  if(!c.areasTi.length||!c.areasPed.length){toast("Deixe pelo menos uma área em TI e uma em Pedagógico");return}
- await mutate(d=>{d.config=c},"Configurações");toast("Configurações salvas")});
+ if(await mutate(d=>{d.config=c},"Configurações"))toast("Configurações salvas")});
 const dl=(name,txt,type)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
 $("#bExpJ").addEventListener("click",async()=>{try{const{data}=await readDB();const c={...data};delete c.users;dl(`painel-backup-${today()}.json`,JSON.stringify(c,null,2),"application/json")}catch(e){toast("Não foi possível gerar o backup: "+(e.message||e))}});
 $("#bExpC").addEventListener("click",()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const rows=[["Demanda","Tipo","Área","Status","Prioridade","Prazo","Solicitado por","Início","Entrega","Tempo (h)","Estimativa (h)"]].concat(tasks.map(t=>[t.title,TL[tipo(t)],t.area,SL[t.status],t.prio,t.due,t.req,t.startedAt?fdt(t.startedAt):"",t.doneAt?fdt(t.doneAt):"",(spent(t)/36e5).toFixed(2).replace(".",","),t.est]));dl(`demandas-${today()}.csv`,"\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n"),"text/csv")});
