@@ -269,8 +269,8 @@ const CFG0={nome:"Painel de demandas",marca:"Musicalize",sub:"Acompanhamento do 
 let cfg={...CFG0};
 const tipo=t=>t.tipo||(AR.ped.includes(t.area)&&!AR.ti.includes(t.area)?"ped":"ti");
 const prioChip=p=>p==="urgente"?'<span class="chip hi">Urgente</span>':p==="alta"?'<span class="chip hi">Alta prioridade</span>':"";
-const COLS=[["todo","A fazer"],["doing","Em andamento"],["paused","Pausado"],["done","Entregue"]];
-const SL={todo:"A fazer",doing:"Em andamento",paused:"Pausado",done:"Entregue"};
+const COLS=[["todo","Tarefas a iniciar"],["doing","Em andamento"],["paused","Pausado"],["done","Entregue"]];
+const SL={todo:"A iniciar",doing:"Em andamento",paused:"Pausado",done:"Entregue"};
 const EV={start:"Iniciou",pause:"Pausou",resume:"Retomou",done:"Concluiu / entregou",reopen:"Reabriu",create:"Cadastrou"};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
