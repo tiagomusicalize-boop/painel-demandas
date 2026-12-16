@@ -126,6 +126,8 @@ body:not(.locked) #gate{display:none}
 #gate{min-height:100vh;display:grid;place-items:center;padding:24px;background:#0e0e0e}
 #gate form{background:var(--sf);border-radius:20px;padding:28px 24px;width:min(400px,100%);box-shadow:0 24px 70px rgba(0,0,0,.45)}
 #gate h1{font-size:30px;margin:10px 0 4px}
+.cfgh{font-size:17px;margin:22px 0 4px;padding-top:14px;border-top:1px solid var(--line)}#dCfg .cfgh:first-child{border:0;padding-top:0;margin-top:0}
+.chk{display:flex;gap:10px;align-items:center;font-weight:500;margin:10px 0}.chk input{width:22px;height:22px;accent-color:#0e0e0e}
 .ulist{display:grid;gap:8px;margin:8px 0 18px}
 .urow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;box-shadow:var(--sh)}
 .scroll{overflow-x:auto}
@@ -149,19 +151,20 @@ body:not(.locked) #gate{display:none}
  <div class="wrap">
   <div class="top">
    <div>
-    <span class="brand">Musicalize</span>
-    <h1>Painel de <em>demandas</em></h1>
-    <p>Acompanhamento do trabalho remoto: TI (sistema / ERP) e coordenação pedagógica</p>
+    <span class="brand" id="cBrand">Musicalize</span>
+    <h1 id="cTitle">Painel de <em>demandas</em></h1>
+    <p id="cSub">Acompanhamento do trabalho remoto: TI (sistema / ERP) e coordenação pedagógica</p>
    </div>
    <div class="now">
     <span class="pill"><span class="dot" id="sdot"></span><span id="stxt">Carregando…</span></span>
     <button id="bIn" class="hide">Marcar entrada</button>
     <button id="bOut" class="out hide">Marcar saída</button>
+    <button id="bCfg" class="out hide" aria-label="Configurações">⚙ Configurações</button>
    </div>
   </div>
   <div class="current hide" id="cur"></div>
   <div class="stats">
-   <div class="stat"><b id="kHoje">0h00</b><span>trabalhado hoje (ponto)</span></div>
+   <div class="stat"><b id="kHoje">0h00</b><span id="kHojeL">trabalhado hoje (ponto)</span></div>
    <div class="stat"><b id="kSem">0h00</b><span>trabalhado nesta semana</span></div>
    <div class="stat"><b id="kAnd">0</b><span>demandas em andamento ou pausadas</span></div>
    <div class="stat"><b id="kEnt">0</b><span>entregues nesta semana</span></div>
@@ -175,7 +178,6 @@ body:not(.locked) #gate{display:none}
    <button role="tab" data-v="quadro" aria-selected="true">Quadro</button>
    <button role="tab" data-v="lista" aria-selected="false">Lista</button>
    <button role="tab" data-v="ponto" aria-selected="false">Ponto e relatório</button>
-   <button role="tab" data-v="usuarios" aria-selected="false" id="tabU" class="hide">Usuários</button>
   </div>
   <div class="filters">
    <input id="q" type="search" placeholder="Buscar demanda" aria-label="Buscar demanda">
@@ -187,13 +189,7 @@ body:not(.locked) #gate{display:none}
  <section id="vQuadro"><div class="legend"><span><i class="lg ti"></i>TI</span><span><i class="lg ped"></i>Pedagógico</span><span class="note">A barra lateral do card indica o tipo; a borda de cima indica o status.</span></div><div class="board" id="board"></div></section>
  <section id="vLista" class="sec hide"><div id="lista"></div></section>
  <section id="vPonto" class="sec hide"><div id="ponto"></div></section>
- <section id="vUsuarios" class="sec hide">
-  <h2>Usuários com acesso</h2>
-  <p class="note">Quem estiver nesta lista consegue abrir o painel com login e senha, mas só para ver. Somente você edita.</p>
-  <div class="ulist" id="ulist"></div>
-  <form id="fUser" style="max-width:520px"><div class="row2"><div><label for="uL">Login</label><input id="uL" maxlength="40" required placeholder="Ex.: diretor"></div><div><label for="uP">Senha</label><input id="uP" maxlength="60" required placeholder="Ex.: musica2027"></div></div>
-  <div class="acts" style="margin-top:12px"><button type="submit" class="pri">Cadastrar usuário</button></div></form>
- </section>
+
 </main>
 
 <dialog id="dTask"><div class="dh"><div><h2 id="tdTitle"></h2><div class="meta" id="tdMeta" style="margin-top:6px"></div></div><button class="ghost" data-close aria-label="Fechar">✕</button></div><div class="db" id="tdBody"></div></dialog>
@@ -215,9 +211,41 @@ body:not(.locked) #gate{display:none}
  <div class="acts" style="margin-top:16px"><button type="submit" class="pri">Salvar</button><button type="button" data-close>Cancelar</button></div>
 </div></form></dialog>
 
+<dialog id="dCfg"><div class="dh"><h2>Configurações</h2><button type="button" class="ghost" data-close aria-label="Fechar">✕</button></div><div class="db">
+ <form id="fCfg">
+ <h3 class="cfgh">Identidade</h3>
+ <div class="row2"><div><label for="cN">Nome do painel</label><input id="cN" maxlength="60"></div><div><label for="cM">Selo (marca)</label><input id="cM" maxlength="30"></div></div>
+ <label for="cS">Subtítulo</label><input id="cS" maxlength="140">
+ <div class="row2"><div><label for="cR">Seu nome (aparece nos comentários)</label><input id="cR" maxlength="40"></div><div><label for="cY">Cor de destaque</label><input id="cY" type="color" style="height:48px;padding:4px"></div></div>
+ <h3 class="cfgh">Jornada e ponto</h3>
+ <div class="row2"><div><label for="cJ">Jornada diária (horas)</label><input id="cJ" type="number" min="0" max="24" step="0.5"></div><div><label for="cW">Jornada semanal (horas)</label><input id="cW" type="number" min="0" max="168" step="1"></div></div>
+ <label class="chk"><input type="checkbox" id="cAP"> Pausar a demanda em andamento ao marcar saída</label>
+ <label class="chk"><input type="checkbox" id="cAI"> Marcar entrada automaticamente ao iniciar uma demanda</label>
+ <label class="chk"><input type="checkbox" id="cOne"> Permitir só uma demanda em andamento por vez</label>
+ <h3 class="cfgh">Áreas das demandas</h3>
+ <p class="note" style="margin:0">Uma área por linha.</p>
+ <div class="row2"><div><label for="cAT">Áreas de TI</label><textarea id="cAT" rows="8"></textarea></div><div><label for="cAPd">Áreas pedagógicas</label><textarea id="cAPd" rows="8"></textarea></div></div>
+ <h3 class="cfgh">Exibição</h3>
+ <div class="row2"><div><label for="cU">Atualização automática para quem vê</label><select id="cU"><option value="60">A cada 1 minuto</option><option value="90">A cada 1 minuto e meio</option><option value="180">A cada 3 minutos</option><option value="300">A cada 5 minutos</option></select></div><div><label for="cDL">Entregues exibidas no quadro</label><input id="cDL" type="number" min="5" max="200" step="5"></div></div>
+ <label class="chk"><input type="checkbox" id="cHT"> Mostrar o tempo gasto para quem só visualiza</label>
+ <div class="acts" style="margin-top:16px"><button type="submit" class="pri">Salvar configurações</button></div>
+ </form>
+ 
+  <h3 class="cfgh">Usuários com acesso</h3>
+  <p class="note">Quem estiver nesta lista consegue abrir o painel com login e senha, mas só para ver. Somente você edita.</p>
+  <div class="ulist" id="ulist"></div>
+  <form id="fUser" style="max-width:520px"><div class="row2"><div><label for="uL">Login</label><input id="uL" maxlength="40" required placeholder="Ex.: diretor"></div><div><label for="uP">Senha</label><input id="uP" maxlength="60" required placeholder="Ex.: musica2027"></div></div>
+  <div class="acts" style="margin-top:12px"><button type="submit" class="pri">Cadastrar usuário</button></div></form>
+ 
+ <h3 class="cfgh">Backup dos dados</h3>
+ <p class="note" style="margin:0 0 8px">Baixe uma cópia de tudo o que está no painel.</p>
+ <div class="acts"><button type="button" id="bExpJ">Baixar backup (JSON)</button><button type="button" id="bExpC">Baixar demandas (planilha CSV)</button></div>
+ <h3 class="cfgh">Acesso</h3>
+ <div class="acts"><button type="button" class="del" id="bLogout2">Sair deste computador</button></div>
+</div></dialog>
 <dialog id="dAsk"><div class="db"><p id="askTxt" style="font-size:17px;margin:6px 0 16px"></p><div class="acts"><button id="askYes" class="pri">Confirmar</button><button id="askNo">Cancelar</button></div></div></dialog>
 
-<footer class="wrap" style="padding:10px 20px 40px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note">Atualizado automaticamente a cada minuto e meio. Somente o responsável cadastra e altera demandas.</span><button id="bSairV" class="ghost" style="font-size:14px">Sair</button><button id="bLogin" class="ghost" style="font-size:14px">Acesso do responsável</button><button id="bLogout" class="ghost hide" style="font-size:14px">Sair</button></footer>
+<footer class="wrap" style="padding:10px 20px 40px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note" id="footU">Atualizado automaticamente a cada minuto e meio. Somente o responsável cadastra e altera demandas.</span><button id="bSairV" class="ghost" style="font-size:14px">Sair</button><button id="bLogin" class="ghost" style="font-size:14px">Acesso do responsável</button><button id="bLogout" class="ghost hide" style="font-size:14px">Sair</button></footer>
 
 <dialog id="dLogin"><form id="fLogin"><div class="dh"><h2>Acesso do responsável</h2><button type="button" class="ghost" data-close aria-label="Fechar">✕</button></div><div class="db">
  <p style="margin-top:0">Só quem tem acesso ao GitHub do painel consegue editar. Faça isto uma vez em cada computador:</p>
@@ -235,9 +263,10 @@ body:not(.locked) #gate{display:none}
 
 <script>
 {
-const AR={ti:["Sistema / ERP","Nova funcionalidade","Correção de erro","Suporte às unidades","Relatórios e dados","Infraestrutura","Reunião","Outro"],ped:["Songbook","Partituras","Material pedagógico","Planejamento de aulas","Treinamento de professores","Avaliações","Reunião","Outro"]};
+let AR={ti:["Sistema / ERP","Nova funcionalidade","Correção de erro","Suporte às unidades","Relatórios e dados","Infraestrutura","Reunião","Outro"],ped:["Songbook","Partituras","Material pedagógico","Planejamento de aulas","Treinamento de professores","Avaliações","Reunião","Outro"]};
 const TL={ti:"TI",ped:"Pedagógico"};
-const AREAS=[...new Set([...AR.ti,...AR.ped])];
+const CFG0={nome:"Painel de demandas",marca:"Musicalize",sub:"Acompanhamento do trabalho remoto: TI (sistema / ERP) e coordenação pedagógica",resp:"Tiago",cor:"#ffcc00",jd:8,js:40,autoPause:true,autoIn:true,one:true,upd:90,doneLim:30,showTime:true,areasTi:AR.ti,areasPed:AR.ped};
+let cfg={...CFG0};
 const tipo=t=>t.tipo||(AR.ped.includes(t.area)&&!AR.ti.includes(t.area)?"ped":"ti");
 const prioChip=p=>p==="urgente"?'<span class="chip hi">Urgente</span>':p==="alta"?'<span class="chip hi">Alta prioridade</span>':"";
 const COLS=[["todo","A fazer"],["doing","Em andamento"],["paused","Pausado"],["done","Entregue"]];
@@ -274,7 +303,7 @@ function mutate(fn,msg){
  };
  chain=chain.then(run).catch(e=>{toast("Não foi possível salvar: "+(e.message||e));load()});return chain;
 }
-function apply(d){users=d.users||[];gateCheck();tasks=d.tasks;ponto={};for(const k in d.ponto)ponto[k]=d.ponto[k];comments=d.comments;render()}
+function apply(d){users=d.users||[];applyCfg(d.config);if($("#dCfg").open)renderUsers();gateCheck();tasks=d.tasks;ponto={};for(const k in d.ponto)ponto[k]=d.ponto[k];comments=d.comments;render()}
 let tasks=[],ponto={},comments=[],view="quadro",openId=null;
 
 const toast=t=>{const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display="none",3500)};
@@ -301,15 +330,15 @@ async function savePonto(day,events){ponto[day]={date:day,events};return mutate(
 async function delFiles(paths){for(const p of paths){try{const r=await fetch(`${API}/contents/${p.split("/").map(encodeURIComponent).join("/")}?ref=main`,{headers:hdr()});if(!r.ok)continue;const j=await r.json();await fetch(`${API}/contents/${p.split("/").map(encodeURIComponent).join("/")}`,{method:"DELETE",headers:{...hdr(),"Content-Type":"application/json"},body:JSON.stringify({message:"Remove anexo",sha:j.sha,branch:"main"})})}catch(e){}}}
 async function punch(kind){
  const day=today(),ev=[...(ponto[day]?.events||[])];
- if(kind==="out"){const r=running();if(r)await taskAct(r,"pause",true)}
+ if(kind==="out"&&cfg.autoPause){const r=running();if(r)await taskAct(r,"pause",true)}
  ev.push({t:kind,at:Date.now()});await savePonto(day,ev);
  toast(kind==="in"?"Entrada registrada às "+ft(Date.now()):"Saída registrada às "+ft(Date.now()));
 }
 async function taskAct(t,act,silent){
  const n={...t,events:[...(t.events||[])]};const now=Date.now();
  if(act==="start"||act==="resume"){
-  const r=running();if(r&&r.id!==t.id)await taskAct(r,"pause",true);
-  if(!clockedIn())await punch("in");
+  if(cfg.one){const r=running();if(r&&r.id!==t.id)await taskAct(r,"pause",true)}
+  if(cfg.autoIn&&!clockedIn())await punch("in");
   n.status="doing";if(!n.startedAt)n.startedAt=now;n.events.push({t:(t.events||[]).some(e=>e.t==="start")?"resume":"start",at:now});
  }else if(act==="pause"){n.status="paused";n.events.push({t:"pause",at:now})}
  else if(act==="done"){n.status="done";n.doneAt=now;n.events.push({t:"done",at:now})}
@@ -326,12 +355,12 @@ const lastAt=t=>(t.events||[]).reduce((m,e)=>Math.max(m,e.at),t.createdAt||0);
 function cardHTML(t){
  const nc=comments.filter(c=>c.task===t.id).length,na=(t.files||[]).length;
  const late=t.due&&t.status!=="done"&&t.due<today();
- return `<button class="cardx ${t.status} k-${tipo(t)}" data-id="${esc(t.id)}"><strong>${esc(t.title)}</strong><div class="meta"><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span><span class="chip">${esc(t.area)}</span>${prioChip(t.prio)}${t.due?`<span${late?' style="color:var(--danger);font-weight:600"':""}>Prazo ${esc(t.due.split("-").reverse().slice(0,2).join("/"))}</span>`:""}</div><div class="meta" style="margin-top:6px"><span>⏱ ${fh(spent(t))}${t.est?" de "+esc(t.est)+"h":""}</span>${na?`<span>📎 ${na}</span>`:""}${nc?`<span>💬 ${nc}</span>`:""}<span>${t.status==="done"?"Entregue "+fdt(t.doneAt):"Atualizado "+fdt(lastAt(t))}</span></div></button>`;
+ return `<button class="cardx ${t.status} k-${tipo(t)}" data-id="${esc(t.id)}"><strong>${esc(t.title)}</strong><div class="meta"><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span><span class="chip">${esc(t.area)}</span>${prioChip(t.prio)}${t.due?`<span${late?' style="color:var(--danger);font-weight:600"':""}>Prazo ${esc(t.due.split("-").reverse().slice(0,2).join("/"))}</span>`:""}</div><div class="meta" style="margin-top:6px">${owner||cfg.showTime?`<span>⏱ ${fh(spent(t))}${t.est?" de "+esc(t.est)+"h":""}</span>`:""}${na?`<span>📎 ${na}</span>`:""}${nc?`<span>💬 ${nc}</span>`:""}<span>${t.status==="done"?"Entregue "+fdt(t.doneAt):"Atualizado "+fdt(lastAt(t))}</span></div></button>`;
 }
 function renderBoard(){
  const f=filtered();
  $("#board").innerHTML=COLS.map(([k,l])=>{let it=f.filter(t=>t.status===k);it.sort((a,b)=>k==="done"?(b.doneAt||0)-(a.doneAt||0):(pr(b.prio)-pr(a.prio))||lastAt(b)-lastAt(a));
-  const extra=k==="done"&&it.length>30?it.length-30:0;if(extra)it=it.slice(0,30);
+  const L=+cfg.doneLim||30,extra=k==="done"&&it.length>L?it.length-L:0;if(extra)it=it.slice(0,L);
   return `<div class="col ${k}"><h3>${l}<i>${f.filter(t=>t.status===k).length}</i></h3>${it.map(cardHTML).join("")||'<div class="empty">Nenhuma demanda</div>'}${extra?`<div class="empty">+${extra} entregues mais antigas na aba Lista</div>`:""}</div>`}).join("");
 }
 function renderList(){
@@ -360,13 +389,13 @@ function renderHead(){
   c.innerHTML=`<div><span class="note">Em andamento desde ${st?ft(st.at):"—"}</span><br><b>${esc(r.title)}</b> · ${TL[tipo(r)]} · ${esc(r.area)} · ${fh(spent(r))} no total</div><div class="acts" style="margin:0">${owner?`<button class="warn" data-act="pause" data-id="${esc(r.id)}">Pausar</button><button class="dark" data-act="done" data-id="${esc(r.id)}">Concluir</button>`:""}<button data-id="${esc(r.id)}">Ver detalhes</button></div>`}
  else c.classList.add("hide");
  const ws=weekStart();let wk=0;for(const k in ponto){const[y,m,d]=k.split("-").map(Number);if(new Date(y,m-1,d).getTime()>=ws)wk+=pworked(k)}
- $("#kHoje").textContent=fh(pworked(today()));$("#kSem").textContent=fh(wk);
+ $("#kHoje").textContent=fh(pworked(today()));$("#kSem").textContent=fh(wk);const ph=pworked(today()),jd=(+cfg.jd||0)*36e5,js=(+cfg.js||0)*36e5;$("#kHojeL").textContent=jd?`hoje, de ${fh(jd)} (${Math.round(ph/jd*100)}%)`:"trabalhado hoje (ponto)";$("#kSem").nextElementSibling.textContent=js?`nesta semana, de ${fh(js)} (${Math.round(wk/js*100)}%)`:"trabalhado nesta semana";
  $("#kAnd").textContent=tasks.filter(t=>t.status==="doing"||t.status==="paused").length;
  $("#kEnt").textContent=tasks.filter(t=>t.doneAt>=ws).length;
 }
 function render(){
  renderHead();
- if(view==="quadro")renderBoard();else if(view==="lista")renderList();else if(view==="usuarios")renderUsers();else renderPonto();
+ if(view==="quadro")renderBoard();else if(view==="lista")renderList();else renderPonto();
  if(openId&&$("#dTask").open)renderDetail();
 }
 
@@ -401,19 +430,20 @@ async function renderDetail(){
  <div>${cs.map(c=>`<div class="cm"><div class="who"><span><b>${esc(c.author||"Alguém")}</b> · ${fdt(c.at)}</span>${owner?`<button class="ghost del" data-rmc="${esc(c.id)}">Apagar</button>`:""}</div><p>${esc(c.text)}</p></div>`).join("")||'<div class="note">Nenhum comentário.</div>'}</div>
  ${canComment?`<label for="cmn">Seu nome</label><input id="cmn" maxlength="60" value="${esc(myName())}" placeholder="Ex.: Diretor"><label for="cmt">Novo comentário</label><textarea id="cmt" maxlength="3000" placeholder="Escreva uma observação, dúvida ou retorno"></textarea><div class="acts" style="margin-top:8px"><button class="pri" data-cm>Comentar</button></div>`:""}`;
 }
-function myName(){try{return localStorage.getItem("painel_nome")||(owner?"Tiago":"")}catch(e){return owner?"Tiago":""}}
+function myName(){try{return localStorage.getItem("painel_nome")||(owner?cfg.resp:"")}catch(e){return owner?cfg.resp:""}}
 function openTask(id){openId=id;renderDetail();if(!$("#dTask").open)$("#dTask").showModal()}
 function ask(txt){return new Promise(r=>{$("#askTxt").textContent=txt;const d=$("#dAsk");d.showModal();const done=v=>{d.close();$("#askYes").onclick=$("#askNo").onclick=null;r(v)};$("#askYes").onclick=()=>done(true);$("#askNo").onclick=()=>done(false)})}
 
 /* ---------- formulário ---------- */
 let editing=null;
+function buildAreas(){buildAreas();$("#fc").innerHTML=`<option value="">Todas as áreas</option>`+grp("ti")+grp("ped")}
 const grp=ty=>`<optgroup label="${TL[ty]}">${AR[ty].map(a=>`<option value="${ty}|${esc(a)}">${esc(a)}</option>`).join("")}</optgroup>`;
 $("#fC").innerHTML=grp("ti")+grp("ped");
 function fillAreas(ty,sel){$("#fC").value=ty+"|"+(sel&&AR[ty].includes(sel)?sel:AR[ty][0])}
 document.querySelectorAll('input[name=tp]').forEach(r=>r.addEventListener("change",()=>fillAreas(r.value)));
 $("#fC").addEventListener("change",()=>{const ty=$("#fC").value.split("|")[0];document.querySelector(`input[name=tp][value=${ty}]`).checked=true});
 function openForm(t){editing=t||null;const ty=t?tipo(t):"ti";document.querySelector(`input[name=tp][value=${ty}]`).checked=true;fillAreas(ty,t?.area);$("#fTitle").textContent=t?"Editar demanda":"Nova demanda";$("#fT").value=t?.title||"";$("#fE").value=t?.est||"";$("#fP").value=t?.prio||"normal";$("#fD").value=t?.due||"";$("#fS").value=t?.req||"";$("#fX").value=t?.desc||"";$("#dForm").showModal();$("#fT").focus()}
-$("#fc").innerHTML=`<option value="">Todas as áreas</option>`+["ti","ped"].map(ty=>`<optgroup label="${TL[ty]}">${AR[ty].map(a=>`<option value="${ty}|${esc(a)}">${esc(a)}</option>`).join("")}</optgroup>`).join("");
+
 $("#fTask").addEventListener("submit",async e=>{
  e.preventDefault();const title=$("#fT").value.trim();if(!title)return;
  const base=editing?{...editing}:{id:uid(),status:"todo",events:[],files:[],createdAt:Date.now()};
@@ -427,7 +457,7 @@ $("#fTask").addEventListener("submit",async e=>{
 document.addEventListener("click",async e=>{
  const b=e.target.closest("button,tr.rowlink");if(!b)return;
  if(b.hasAttribute("data-close")){b.closest("dialog").close();return}
- if(b.dataset.v){view=b.dataset.v;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));$("#vQuadro").classList.toggle("hide",view!=="quadro");$("#vLista").classList.toggle("hide",view!=="lista");$("#vPonto").classList.toggle("hide",view!=="ponto");$("#vUsuarios").classList.toggle("hide",view!=="usuarios");render();return}
+ if(b.dataset.v){view=b.dataset.v;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));$("#vQuadro").classList.toggle("hide",view!=="quadro");$("#vLista").classList.toggle("hide",view!=="lista");$("#vPonto").classList.toggle("hide",view!=="ponto");render();return}
  if(b.id==="bNew"){openForm();return}
  if(b.id==="bIn"){punch("in");return}
  if(b.id==="bOut"){punch("out");return}
@@ -466,7 +496,7 @@ async function load(){
  catch(e){$("#msg").textContent="Não foi possível carregar os dados agora: "+(e.message||e);$("#msg").classList.remove("hide")}
  loading=false;
 }
-function setOwner(v){owner=v;canComment=v;$("#tabU").classList.toggle("hide",!owner);if(!owner&&view==="usuarios")$("[data-v=quadro]").click();gateCheck();$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
+function setOwner(v){owner=v;canComment=v;$("#bCfg").classList.toggle("hide",!owner);gateCheck();$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
 async function checkToken(tk){try{const r=await fetch(API+"?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+tk}});if(!r.ok)return false;const j=await r.json();return !!(j.permissions&&j.permissions.push)}catch(e){return false}}
 $("#fLogin").addEventListener("submit",async e=>{e.preventDefault();const tk=$("#lP").value.trim();$("#lErr").textContent="Verificando…";if(!(await checkToken(tk))){$("#lErr").textContent="Esse código não dá acesso ao repositório painel-demandas. Confira se copiou o código inteiro (começa com ghp_) e se marcou a opção public_repo.";return}token=tk;try{localStorage.setItem("painel_token",tk)}catch(x){}$("#lP").value="";$("#lErr").textContent="";$("#dLogin").close();setOwner(true);toast("Você entrou como responsável")});
 if(token)checkToken(token).then(ok=>{if(ok)setOwner(true);else{token="";try{localStorage.removeItem("painel_token")}catch(x){}}});
@@ -483,8 +513,25 @@ $("#bSairV").addEventListener("click",()=>{try{localStorage.removeItem("painel_s
 function renderUsers(){$("#ulist").innerHTML=users.length?users.map(u=>`<div class="urow"><span><b>${esc(u.login)}</b> <span class="note">· cadastrado em ${fdt(u.createdAt)}</span></span><button class="ghost del" data-rmu="${esc(u.login)}">Remover</button></div>`).join(""):'<p class="note">Nenhum usuário cadastrado. Sem usuários, só você consegue abrir o painel.</p>'}
 $("#fUser").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#uL").value),pw=$("#uP").value;if(!l||!pw)return;if(users.some(u=>u.login===l)&&!(await ask(`O login "${l}" já existe. Trocar a senha dele?`)))return;const salt=uid(),hash=await sha256(salt+":"+pw);await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l);d.users.push({login:l,salt,hash,createdAt:Date.now()})},"Usuário");$("#uL").value="";$("#uP").value="";toast(`Usuário "${l}" cadastrado`)});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-rmu]");if(!b||!owner)return;const l=b.dataset.rmu;if(await ask(`Remover o acesso de "${l}"?`))await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l)},"Remove usuário")});
+function applyCfg(c){cfg={...CFG0,...(c||{})};AR={ti:cfg.areasTi&&cfg.areasTi.length?cfg.areasTi:CFG0.areasTi,ped:cfg.areasPed&&cfg.areasPed.length?cfg.areasPed:CFG0.areasPed};
+ const fv=$("#fc").value;buildAreas();$("#fc").value=fv;
+ const nm=String(cfg.nome||CFG0.nome),sp=nm.lastIndexOf(" ");$("#cTitle").innerHTML=sp>0?esc(nm.slice(0,sp))+" <em>"+esc(nm.slice(sp+1))+"</em>":esc(nm);document.title=nm;$("#gate h1").textContent=nm;
+ $("#cBrand").textContent=cfg.marca||"";$("#cBrand").classList.toggle("hide",!cfg.marca);document.querySelector("#gate .brand").textContent=cfg.marca||"";$("#cSub").textContent=cfg.sub||"";
+ if(/^#[0-9a-f]{6}$/i.test(cfg.cor||""))document.documentElement.style.setProperty("--y",cfg.cor);
+ $("#footU").textContent=`Atualizado automaticamente a cada ${({60:"1 minuto",90:"minuto e meio",180:"3 minutos",300:"5 minutos"})[cfg.upd]||"minuto e meio"}. Somente o responsável cadastra e altera demandas.`;
+ setPoll&&setPoll();}
+function fillCfg(){$("#cN").value=cfg.nome;$("#cM").value=cfg.marca;$("#cS").value=cfg.sub;$("#cR").value=cfg.resp;$("#cY").value=cfg.cor;$("#cJ").value=cfg.jd;$("#cW").value=cfg.js;$("#cAP").checked=!!cfg.autoPause;$("#cAI").checked=!!cfg.autoIn;$("#cOne").checked=!!cfg.one;$("#cAT").value=AR.ti.join("\n");$("#cAPd").value=AR.ped.join("\n");$("#cU").value=String(cfg.upd);$("#cDL").value=cfg.doneLim;$("#cHT").checked=!!cfg.showTime;renderUsers()}
+$("#bCfg").addEventListener("click",()=>{fillCfg();$("#dCfg").showModal()});
+$("#fCfg").addEventListener("submit",async e=>{e.preventDefault();const lines=v=>[...new Set(v.split("\n").map(x=>x.trim()).filter(Boolean))].slice(0,30);
+ const c={nome:$("#cN").value.trim()||CFG0.nome,marca:$("#cM").value.trim(),sub:$("#cS").value.trim(),resp:$("#cR").value.trim()||CFG0.resp,cor:$("#cY").value,jd:+$("#cJ").value||0,js:+$("#cW").value||0,autoPause:$("#cAP").checked,autoIn:$("#cAI").checked,one:$("#cOne").checked,areasTi:lines($("#cAT").value),areasPed:lines($("#cAPd").value),upd:+$("#cU").value,doneLim:Math.max(5,+$("#cDL").value||30),showTime:$("#cHT").checked};
+ if(!c.areasTi.length||!c.areasPed.length){toast("Deixe pelo menos uma área em TI e uma em Pedagógico");return}
+ await mutate(d=>{d.config=c},"Configurações");toast("Configurações salvas")});
+const dl=(name,txt,type)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+$("#bExpJ").addEventListener("click",async()=>{try{const{data}=await readDB();const c={...data};delete c.users;dl(`painel-backup-${today()}.json`,JSON.stringify(c,null,2),"application/json")}catch(e){toast("Não foi possível gerar o backup: "+(e.message||e))}});
+$("#bExpC").addEventListener("click",()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const rows=[["Demanda","Tipo","Área","Status","Prioridade","Prazo","Solicitado por","Início","Entrega","Tempo (h)","Estimativa (h)"]].concat(tasks.map(t=>[t.title,TL[tipo(t)],t.area,SL[t.status],t.prio,t.due,t.req,t.startedAt?fdt(t.startedAt):"",t.doneAt?fdt(t.doneAt):"",(spent(t)/36e5).toFixed(2).replace(".",","),t.est]));dl(`demandas-${today()}.csv`,"\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n"),"text/csv")});
+$("#bLogout2").addEventListener("click",()=>{$("#dCfg").close();$("#bLogout").click()});
 load().then(()=>{loaded=true});
-setInterval(()=>{if(!document.hidden)load()},owner?45000:90000);
+let pollT=null,pollS=0;function setPoll(){const sec=owner?45:(+cfg.upd||90);if(sec===pollS)return;pollS=sec;clearInterval(pollT);pollT=setInterval(()=>{if(!document.hidden)load()},sec*1000)}setPoll();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 }
 </script>
