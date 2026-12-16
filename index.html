@@ -436,9 +436,9 @@ function ask(txt){return new Promise(r=>{$("#askTxt").textContent=txt;const d=$(
 
 /* ---------- formulário ---------- */
 let editing=null;
-function buildAreas(){buildAreas();$("#fc").innerHTML=`<option value="">Todas as áreas</option>`+grp("ti")+grp("ped")}
+function buildAreas(){$("#fC").innerHTML=grp("ti")+grp("ped");$("#fc").innerHTML=`<option value="">Todas as áreas</option>`+grp("ti")+grp("ped")}
 const grp=ty=>`<optgroup label="${TL[ty]}">${AR[ty].map(a=>`<option value="${ty}|${esc(a)}">${esc(a)}</option>`).join("")}</optgroup>`;
-$("#fC").innerHTML=grp("ti")+grp("ped");
+buildAreas();
 function fillAreas(ty,sel){$("#fC").value=ty+"|"+(sel&&AR[ty].includes(sel)?sel:AR[ty][0])}
 document.querySelectorAll('input[name=tp]').forEach(r=>r.addEventListener("change",()=>fillAreas(r.value)));
 $("#fC").addEventListener("change",()=>{const ty=$("#fC").value.split("|")[0];document.querySelector(`input[name=tp][value=${ty}]`).checked=true});
