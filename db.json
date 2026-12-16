@@ -1,1 +1,1 @@
-{"tasks": [{"id": "teste1", "title": "Teste do Claude (apagar)", "tipo": "ped", "area": "Songbook", "prio": "alta", "status": "doing", "events": [{"t": "start", "at": 1797433380256}], "files": [], "createdAt": 1797429780256, "startedAt": 1797433380256}], "ponto": {}, "comments": [{"id": "c1", "task": "teste1", "text": "Coment\u00e1rio de teste", "author": "Claude", "at": 1797436980256}]}
+{"tasks":[],"ponto":{},"comments":[]}
