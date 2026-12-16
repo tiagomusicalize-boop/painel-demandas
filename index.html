@@ -192,23 +192,22 @@ h4{font-size:15px;margin:20px 0 8px}
 
 <dialog id="dAsk"><div class="db"><p id="askTxt" style="font-size:17px;margin:6px 0 16px"></p><div class="acts"><button id="askYes" class="pri">Confirmar</button><button id="askNo">Cancelar</button></div></div></dialog>
 
-<footer class="wrap" style="padding:10px 20px 40px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note">Visualização aberta, sem login. Somente o responsável cadastra e altera demandas.</span><button id="bLogin" class="ghost" style="font-size:14px">Acesso do responsável</button><button id="bLogout" class="ghost hide" style="font-size:14px">Sair</button></footer>
+<footer class="wrap" style="padding:10px 20px 40px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note">Visualização aberta, sem login, atualizada automaticamente a cada minuto e meio. Somente o responsável cadastra e altera demandas.</span><button id="bLogin" class="ghost" style="font-size:14px">Acesso do responsável</button><button id="bLogout" class="ghost hide" style="font-size:14px">Sair</button></footer>
 
 <dialog id="dLogin"><form id="fLogin"><div class="dh"><h2>Acesso do responsável</h2><button type="button" class="ghost" data-close aria-label="Fechar">✕</button></div><div class="db">
- <label for="lE">E-mail</label><input id="lE" type="email" autocomplete="username" required>
- <label for="lP">Senha</label><input id="lP" type="password" autocomplete="current-password" required>
+ <p style="margin-top:0">Só quem tem acesso ao GitHub do painel consegue editar. Faça isto uma vez em cada computador:</p>
+ <ol style="padding-left:20px;margin:0 0 8px">
+  <li>Clique em <a href="https://github.com/settings/tokens/new?scopes=public_repo&amp;description=Painel%20de%20demandas" target="_blank" rel="noopener" style="color:var(--ink);font-weight:700;text-decoration-color:var(--y);text-decoration-thickness:3px">Gerar meu código de acesso no GitHub</a>.</li>
+  <li>Na página do GitHub, em "Expiration", escolha <b>No expiration</b>, role até o fim e clique em <b>Generate token</b>.</li>
+  <li>Copie o código que começa com <b>ghp_</b> e cole abaixo.</li>
+ </ol>
+ <label for="lP">Código de acesso</label><input id="lP" type="password" autocomplete="off" required placeholder="ghp_…">
  <p id="lErr" style="color:var(--danger);font-size:14px"></p>
  <div class="acts"><button type="submit" class="pri">Entrar</button><button type="button" data-close>Cancelar</button></div>
 </div></form></dialog>
 
 <div id="toast" role="status"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
-<script>
-/* ===== CONFIGURAÇÃO: preencha com os dados do seu projeto Supabase ===== */
-const SUPABASE_URL="";
-const SUPABASE_KEY="";
-</script>
 <script>
 {
 const AR={ti:["Sistema / ERP","Nova funcionalidade","Correção de erro","Suporte às unidades","Relatórios e dados","Infraestrutura","Reunião","Outro"],ped:["Songbook","Partituras","Material pedagógico","Planejamento de aulas","Treinamento de professores","Avaliações","Reunião","Outro"]};
@@ -221,7 +220,36 @@ const SL={todo:"A fazer",doing:"Em andamento",paused:"Pausado",done:"Entregue"};
 const EV={start:"Iniciou",pause:"Pausou",resume:"Retomou",done:"Concluiu / entregou",reopen:"Reabriu",create:"Cadastrou"};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let sb=null,owner=false,canComment=true;
+const GH_OWNER="tiagomusicalize-boop",GH_REPO="painel-demandas",GH_DATA="dados";
+const API=`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}`;
+const SITE=`https://${GH_OWNER}.github.io/${GH_REPO}/`;
+let token="",owner=false,canComment=false,dataSha=null;
+try{token=localStorage.getItem("painel_token")||""}catch(e){}
+const hdr=()=>({Accept:"application/vnd.github+json",...(token?{Authorization:"Bearer "+token}:{})});
+const b64e=str=>{const by=new TextEncoder().encode(str);let b="";for(let i=0;i<by.length;i+=32768)b+=String.fromCharCode(...by.subarray(i,i+32768));return btoa(b)};
+const b64d=c=>new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g,"")),ch=>ch.charCodeAt(0)));
+async function readDB(){
+ const r=await fetch(`${API}/contents/db.json?ref=${GH_DATA}&t=${Date.now()}`,{headers:hdr(),cache:"no-store"});
+ if(r.status===404)return{data:{tasks:[],ponto:{},comments:[]},sha:null};
+ if(!r.ok)throw new Error(r.status===403?"limite de consultas do GitHub atingido, tente em alguns minutos":"GitHub respondeu "+r.status);
+ const j=await r.json();const d=JSON.parse(b64d(j.content));d.tasks=d.tasks||[];d.ponto=d.ponto||{};d.comments=d.comments||[];return{data:d,sha:j.sha};
+}
+let chain=Promise.resolve();
+function mutate(fn,msg){
+ const run=async()=>{
+  for(let k=0;k<4;k++){
+   const{data,sha}=await readDB();fn(data);
+   const r=await fetch(`${API}/contents/db.json`,{method:"PUT",headers:{...hdr(),"Content-Type":"application/json"},body:JSON.stringify({message:msg||"Atualiza painel",content:b64e(JSON.stringify(data)),branch:GH_DATA,...(sha?{sha}:{})})});
+   if(r.ok){apply(data);return true}
+   if(r.status===409||r.status===422)continue;
+   if(r.status===401){toast("Seu acesso expirou. Entre de novo em Acesso do responsável.");return false}
+   throw new Error("GitHub respondeu "+r.status);
+  }
+  throw new Error("conflito ao salvar, tente de novo");
+ };
+ chain=chain.then(run).catch(e=>{toast("Não foi possível salvar: "+(e.message||e));load()});return chain;
+}
+function apply(d){tasks=d.tasks;ponto={};for(const k in d.ponto)ponto[k]=d.ponto[k];comments=d.comments;render()}
 let tasks=[],ponto={},comments=[],view="quadro",openId=null;
 
 const toast=t=>{const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display="none",3500)};
@@ -243,9 +271,9 @@ const clockedIn=()=>{const p=pspans(today());return p.length&&p[p.length-1][1]==
 const running=()=>tasks.find(t=>t.status==="doing");
 
 /* ---------- escrita ---------- */
-async function saveTask(t){const{error}=await sb.from("tasks").upsert({id:t.id,data:t,updated_at:new Date().toISOString()});if(error)toast("Não foi possível salvar: "+error.message)}
-async function savePonto(day,events){ponto[day]={date:day,events};const{error}=await sb.from("ponto").upsert({day,events,updated_at:new Date().toISOString()});if(error)toast("Não foi possível salvar o ponto: "+error.message)}
-async function delFiles(paths){if(paths.length)await sb.storage.from("anexos").remove(paths)}
+async function saveTask(t){return mutate(d=>{const i=d.tasks.findIndex(x=>x.id===t.id);if(i>=0)d.tasks[i]=t;else d.tasks.push(t)},"Demanda: "+t.title)}
+async function savePonto(day,events){ponto[day]={date:day,events};return mutate(d=>{d.ponto[day]={date:day,events}},"Ponto "+day)}
+async function delFiles(paths){for(const p of paths){try{const r=await fetch(`${API}/contents/${p.split("/").map(encodeURIComponent).join("/")}?ref=main`,{headers:hdr()});if(!r.ok)continue;const j=await r.json();await fetch(`${API}/contents/${p.split("/").map(encodeURIComponent).join("/")}`,{method:"DELETE",headers:{...hdr(),"Content-Type":"application/json"},body:JSON.stringify({message:"Remove anexo",sha:j.sha,branch:"main"})})}catch(e){}}}
 async function punch(kind){
  const day=today(),ev=[...(ponto[day]?.events||[])];
  if(kind==="out"){const r=running();if(r)await taskAct(r,"pause",true)}
@@ -381,50 +409,45 @@ document.addEventListener("click",async e=>{
  const inDlg=b.closest("#dTask"),t=tasks.find(x=>x.id===(b.dataset.id||(inDlg?openId:"")));
  if(b.dataset.act&&t&&owner){await taskAct(t,b.dataset.act);return}
  if(b.hasAttribute("data-edit")&&t){$("#dTask").close();openForm(t);return}
- if(b.hasAttribute("data-delete")&&t){$("#dTask").close();if(await ask(`Excluir a demanda "${t.title}"? Os arquivos anexados também serão apagados. Isso não pode ser desfeito.`)){tasks=tasks.filter(x=>x.id!==t.id);render();try{await delFiles((t.files||[]).map(f=>f.id));await sb.from("comments").delete().eq("task",t.id);const{error}=await sb.from("tasks").delete().eq("id",t.id);if(error)throw error;toast("Demanda excluída")}catch(err){toast("Erro ao excluir: "+(err.message||err))}}else openTask(t.id);return}
+ if(b.hasAttribute("data-delete")&&t){$("#dTask").close();if(await ask(`Excluir a demanda "${t.title}"? Os arquivos anexados também serão apagados. Isso não pode ser desfeito.`)){tasks=tasks.filter(x=>x.id!==t.id);render();await mutate(d=>{d.tasks=d.tasks.filter(x=>x.id!==t.id);d.comments=d.comments.filter(c=>c.task!==t.id)},"Exclui demanda");delFiles((t.files||[]).map(f=>f.id));toast("Demanda excluída")}else openTask(t.id);return}
  if(b.dataset.rmf!==undefined&&t){const f=t.files[+b.dataset.rmf];if(!f)return;$("#dTask").close();const ok=await ask(`Remover o arquivo "${f.name}"? Ele será apagado definitivamente.`);if(ok){const n={...t,files:t.files.filter(x=>x.id!==f.id),updatedAt:Date.now()};tasks[tasks.indexOf(t)]=n;await saveTask(n);delFiles([f.id]).catch(()=>{});toast("Arquivo removido")}openTask(t.id);return}
- if(b.dataset.rmc){const{error}=await sb.from("comments").delete().eq("id",b.dataset.rmc);if(error)toast("Não foi possível apagar: "+error.message);else{comments=comments.filter(c=>c.id!==b.dataset.rmc);render()}return}
- if(b.hasAttribute("data-cm")&&t){const v=$("#cmt").value.trim(),nm=$("#cmn").value.trim();if(!v)return;if(!nm){toast("Escreva seu nome antes de comentar");$("#cmn").focus();return}try{localStorage.setItem("painel_nome",nm)}catch(e){}b.disabled=true;const c={id:uid(),task:t.id,text:v,author:nm,at:Date.now()};const{error}=await sb.from("comments").insert(c);if(error){toast("Não foi possível comentar: "+error.message);b.disabled=false}else{comments.push(c);$("#cmt").value="";renderDetail()}return}
- if(b.id==="bLogin"){$("#dLogin").showModal();$("#lE").focus();return}
- if(b.id==="bLogout"){await sb.auth.signOut();return}
+ if(b.dataset.rmc){const id=b.dataset.rmc;await mutate(d=>{d.comments=d.comments.filter(c=>c.id!==id)},"Apaga comentário");return}
+ if(b.hasAttribute("data-cm")&&t){const v=$("#cmt").value.trim(),nm=$("#cmn").value.trim();if(!v)return;if(!nm){toast("Escreva seu nome antes de comentar");$("#cmn").focus();return}try{localStorage.setItem("painel_nome",nm)}catch(e){}b.disabled=true;const c={id:uid(),task:t.id,text:v,author:nm,at:Date.now()};await mutate(d=>{d.comments.push(c)},"Comentário");b.disabled=false;const cm=$("#cmt");if(cm)cm.value="";return}
+ if(b.id==="bLogin"){$("#dLogin").showModal();$("#lP").focus();return}
+ if(b.id==="bLogout"){token="";try{localStorage.removeItem("painel_token")}catch(e){}setOwner(false);toast("Você saiu");return}
  if(t&&!inDlg){openTask(t.id)}
 });
 document.addEventListener("change",async e=>{
  if(e.target.id!=="up")return;const files=[...e.target.files];const t=tasks.find(x=>x.id===openId);if(!t||!files.length)return;
  e.target.disabled=true;
- let cur=t;
+ let cur=t,newFiles=[];
  for(const f of files){
   toast("Enviando "+f.name+"…");
-  try{if(f.size>52428800)throw new Error("arquivo maior que 50 MB");const path=cur.id+"/"+uid()+"-"+f.name.normalize("NFD").replace(/[^\w.\-]+/g,"_").slice(-80);const{error}=await sb.storage.from("anexos").upload(path,f,{contentType:f.type||"application/octet-stream"});if(error)throw error;const url=sb.storage.from("anexos").getPublicUrl(path).data.publicUrl;cur={...cur,files:[...(cur.files||[]),{id:path,url,name:f.name,type:f.type,size:f.size,at:Date.now()}],updatedAt:Date.now()};const i=tasks.findIndex(x=>x.id===cur.id);if(i>=0)tasks[i]=cur;await saveTask(cur);toast(f.name+" anexado")}
+  try{if(f.size>26214400)throw new Error("arquivo maior que 25 MB");const path="anexos/"+cur.id+"/"+uid()+"-"+f.name.normalize("NFD").replace(/[^\w.\-]+/g,"_").slice(-80);const content=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]);fr.onerror=()=>no(new Error("não consegui ler o arquivo"));fr.readAsDataURL(f)});const r=await fetch(`${API}/contents/${path.split("/").map(encodeURIComponent).join("/")}`,{method:"PUT",headers:{...hdr(),"Content-Type":"application/json"},body:JSON.stringify({message:"Anexo: "+f.name,content,branch:"main"})});if(!r.ok)throw new Error("GitHub respondeu "+r.status);const url=SITE+path;cur={...cur,files:[...(cur.files||[]),{id:path,url,name:f.name,type:f.type,size:f.size,at:Date.now()}],updatedAt:Date.now()};newFiles.push(cur.files[cur.files.length-1]);toast(f.name+" anexado")}
   catch(err){toast(f.name+": "+(err&&err.message?err.message:"não foi possível enviar"))}
  }
- renderDetail();
+ if(newFiles.length){const id=t.id;await mutate(d=>{const x=d.tasks.find(y=>y.id===id);if(x){x.files=[...(x.files||[]),...newFiles];x.updatedAt=Date.now()}},"Anexos")}
+ e.target.disabled=false;renderDetail();
 });
 ["#q","#fc","#ft"].forEach(s=>$(s).addEventListener("input",render));
 setInterval(()=>{if(running()||clockedIn())render()},30000);
 
 /* ---------- conexão ---------- */
 renderHead();renderBoard();
+let loading=false;
 async function load(){
- const[a,b,c]=await Promise.all([sb.from("tasks").select("data"),sb.from("ponto").select("day,events"),sb.from("comments").select("*")]);
- const err=a.error||b.error||c.error;if(err){$("#msg").textContent="Não foi possível carregar os dados: "+err.message;$("#msg").classList.remove("hide");return}
- $("#msg").classList.add("hide");
- tasks=a.data.map(r=>r.data);ponto={};for(const r of b.data)ponto[r.day]={date:r.day,events:r.events||[]};comments=c.data;render();
+ if(loading)return;loading=true;
+ try{const{data}=await readDB();$("#msg").classList.add("hide");apply(data)}
+ catch(e){$("#msg").textContent="Não foi possível carregar os dados agora: "+(e.message||e);$("#msg").classList.remove("hide")}
+ loading=false;
 }
-function setOwner(sess){owner=!!sess;$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
-$("#fLogin").addEventListener("submit",async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword({email:$("#lE").value.trim(),password:$("#lP").value});$("#lP").value="";if(error){$("#lErr").textContent="Não foi possível entrar: "+error.message;return}$("#lErr").textContent="";$("#dLogin").close();toast("Você entrou como responsável")});
-if(!SUPABASE_URL||!SUPABASE_KEY||!window.supabase){$("#stxt").textContent="Não configurado";$("#msg").textContent="Painel ainda não conectado ao banco de dados.";$("#msg").classList.remove("hide")}
-else{
- sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
- sb.auth.getSession().then(({data})=>setOwner(data.session));
- sb.auth.onAuthStateChange((_e,sess)=>setOwner(sess));
- load();
- let rt=null;const again=()=>{clearTimeout(rt);rt=setTimeout(load,400)};
- sb.channel("painel").on("postgres_changes",{event:"*",schema:"public"},again).subscribe();
- setInterval(load,60000);
- document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
-}
-
+function setOwner(v){owner=v;canComment=v;$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
+async function checkToken(tk){try{const r=await fetch(API,{headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+tk}});if(!r.ok)return false;const j=await r.json();return !!(j.permissions&&j.permissions.push)}catch(e){return false}}
+$("#fLogin").addEventListener("submit",async e=>{e.preventDefault();const tk=$("#lP").value.trim();$("#lErr").textContent="Verificando…";if(!(await checkToken(tk))){$("#lErr").textContent="Esse código não dá acesso ao repositório painel-demandas. Gere um novo pelo botão acima.";return}token=tk;try{localStorage.setItem("painel_token",tk)}catch(x){}$("#lP").value="";$("#lErr").textContent="";$("#dLogin").close();setOwner(true);toast("Você entrou como responsável")});
+if(token)checkToken(token).then(ok=>{if(ok)setOwner(true);else{token="";try{localStorage.removeItem("painel_token")}catch(x){}}});
+load();
+setInterval(()=>{if(!document.hidden)load()},owner?45000:90000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 }
 </script>
 </body>
