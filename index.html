@@ -121,13 +121,29 @@ h4{font-size:15px;margin:20px 0 8px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0e0e0e;color:var(--y);padding:12px 18px;border-radius:12px;font-size:15px;font-weight:700;display:none;z-index:50;max-width:90vw}
 .banner{background:var(--y);color:#0e0e0e;border-radius:12px;padding:12px 16px;margin-top:16px;font-size:14px;font-weight:600}
 .hide{display:none!important}
+body.locked>header,body.locked>main,body.locked>footer{display:none}
+#gate{min-height:100vh;display:grid;place-items:center;padding:24px;background:#0e0e0e}
+#gate form{background:var(--sf);border-radius:20px;padding:28px 24px;width:min(400px,100%);box-shadow:0 24px 70px rgba(0,0,0,.45)}
+#gate h1{font-size:30px;margin:10px 0 4px}
+.ulist{display:grid;gap:8px;margin:8px 0 18px}
+.urow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;box-shadow:var(--sh)}
 .scroll{overflow-x:auto}
 @media(max-width:600px){header::after{width:220px;height:220px;right:-90px;top:-100px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
-<body>
+<body class="locked">
+<div id="gate"><form id="fGate">
+ <span class="brand">Musicalize</span>
+ <h1>Painel de demandas</h1>
+ <p class="note" style="margin:0 0 6px">Entre com o login e a senha que você recebeu.</p>
+ <label for="gU">Login</label><input id="gU" autocomplete="username" required>
+ <label for="gP">Senha</label><input id="gP" type="password" autocomplete="current-password" required>
+ <p id="gErr" style="color:var(--danger);font-size:14px;min-height:1.4em;margin:8px 0"></p>
+ <div class="acts"><button type="submit" class="pri" style="flex:1">Entrar</button></div>
+ <button type="button" class="ghost" id="bLogin2" style="font-size:14px;width:100%">Sou o responsável</button>
+</form></div>
 <header>
  <div class="wrap">
   <div class="top">
@@ -158,6 +174,7 @@ h4{font-size:15px;margin:20px 0 8px}
    <button role="tab" data-v="quadro" aria-selected="true">Quadro</button>
    <button role="tab" data-v="lista" aria-selected="false">Lista</button>
    <button role="tab" data-v="ponto" aria-selected="false">Ponto e relatório</button>
+   <button role="tab" data-v="usuarios" aria-selected="false" id="tabU" class="hide">Usuários</button>
   </div>
   <div class="filters">
    <input id="q" type="search" placeholder="Buscar demanda" aria-label="Buscar demanda">
@@ -169,6 +186,13 @@ h4{font-size:15px;margin:20px 0 8px}
  <section id="vQuadro"><div class="legend"><span><i class="lg ti"></i>TI</span><span><i class="lg ped"></i>Pedagógico</span><span class="note">A barra lateral do card indica o tipo; a borda de cima indica o status.</span></div><div class="board" id="board"></div></section>
  <section id="vLista" class="sec hide"><div id="lista"></div></section>
  <section id="vPonto" class="sec hide"><div id="ponto"></div></section>
+ <section id="vUsuarios" class="sec hide">
+  <h2>Usuários com acesso</h2>
+  <p class="note">Quem estiver nesta lista consegue abrir o painel com login e senha, mas só para ver. Somente você edita.</p>
+  <div class="ulist" id="ulist"></div>
+  <form id="fUser" style="max-width:520px"><div class="row2"><div><label for="uL">Login</label><input id="uL" maxlength="40" required placeholder="Ex.: diretor"></div><div><label for="uP">Senha</label><input id="uP" maxlength="60" required placeholder="Ex.: musica2027"></div></div>
+  <div class="acts" style="margin-top:12px"><button type="submit" class="pri">Cadastrar usuário</button></div></form>
+ </section>
 </main>
 
 <dialog id="dTask"><div class="dh"><div><h2 id="tdTitle"></h2><div class="meta" id="tdMeta" style="margin-top:6px"></div></div><button class="ghost" data-close aria-label="Fechar">✕</button></div><div class="db" id="tdBody"></div></dialog>
@@ -192,7 +216,7 @@ h4{font-size:15px;margin:20px 0 8px}
 
 <dialog id="dAsk"><div class="db"><p id="askTxt" style="font-size:17px;margin:6px 0 16px"></p><div class="acts"><button id="askYes" class="pri">Confirmar</button><button id="askNo">Cancelar</button></div></div></dialog>
 
-<footer class="wrap" style="padding:10px 20px 40px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note">Visualização aberta, sem login, atualizada automaticamente a cada minuto e meio. Somente o responsável cadastra e altera demandas.</span><button id="bLogin" class="ghost" style="font-size:14px">Acesso do responsável</button><button id="bLogout" class="ghost hide" style="font-size:14px">Sair</button></footer>
+<footer class="wrap" style="padding:10px 20px 40px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="note">Atualizado automaticamente a cada minuto e meio. Somente o responsável cadastra e altera demandas.</span><button id="bSairV" class="ghost" style="font-size:14px">Sair</button><button id="bLogin" class="ghost" style="font-size:14px">Acesso do responsável</button><button id="bLogout" class="ghost hide" style="font-size:14px">Sair</button></footer>
 
 <dialog id="dLogin"><form id="fLogin"><div class="dh"><h2>Acesso do responsável</h2><button type="button" class="ghost" data-close aria-label="Fechar">✕</button></div><div class="db">
  <p style="margin-top:0">Só quem tem acesso ao GitHub do painel consegue editar. Faça isto uma vez em cada computador:</p>
@@ -223,16 +247,16 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const GH_OWNER="tiagomusicalize-boop",GH_REPO="painel-demandas",GH_DATA="dados";
 const API=`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}`;
 const SITE=`https://${GH_OWNER}.github.io/${GH_REPO}/`;
-let token="",owner=false,canComment=false,dataSha=null;
+let users=[],loaded=false,token="",owner=false,canComment=false,dataSha=null;
 try{token=localStorage.getItem("painel_token")||""}catch(e){}
 const hdr=()=>({Accept:"application/vnd.github+json",...(token?{Authorization:"Bearer "+token}:{})});
 const b64e=str=>{const by=new TextEncoder().encode(str);let b="";for(let i=0;i<by.length;i+=32768)b+=String.fromCharCode(...by.subarray(i,i+32768));return btoa(b)};
 const b64d=c=>new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g,"")),ch=>ch.charCodeAt(0)));
 async function readDB(){
  const r=await fetch(`${API}/contents/db.json?ref=${GH_DATA}&t=${Date.now()}`,{headers:hdr(),cache:"no-store"});
- if(r.status===404)return{data:{tasks:[],ponto:{},comments:[]},sha:null};
+ if(r.status===404)return{data:{tasks:[],ponto:{},comments:[],users:[]},sha:null};
  if(!r.ok)throw new Error(r.status===403?"limite de consultas do GitHub atingido, tente em alguns minutos":"GitHub respondeu "+r.status);
- const j=await r.json();const d=JSON.parse(b64d(j.content));d.tasks=d.tasks||[];d.ponto=d.ponto||{};d.comments=d.comments||[];return{data:d,sha:j.sha};
+ const j=await r.json();const d=JSON.parse(b64d(j.content));d.tasks=d.tasks||[];d.ponto=d.ponto||{};d.comments=d.comments||[];d.users=d.users||[];return{data:d,sha:j.sha};
 }
 let chain=Promise.resolve();
 function mutate(fn,msg){
@@ -249,7 +273,7 @@ function mutate(fn,msg){
  };
  chain=chain.then(run).catch(e=>{toast("Não foi possível salvar: "+(e.message||e));load()});return chain;
 }
-function apply(d){tasks=d.tasks;ponto={};for(const k in d.ponto)ponto[k]=d.ponto[k];comments=d.comments;render()}
+function apply(d){users=d.users||[];gateCheck();tasks=d.tasks;ponto={};for(const k in d.ponto)ponto[k]=d.ponto[k];comments=d.comments;render()}
 let tasks=[],ponto={},comments=[],view="quadro",openId=null;
 
 const toast=t=>{const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display="none",3500)};
@@ -341,7 +365,7 @@ function renderHead(){
 }
 function render(){
  renderHead();
- if(view==="quadro")renderBoard();else if(view==="lista")renderList();else renderPonto();
+ if(view==="quadro")renderBoard();else if(view==="lista")renderList();else if(view==="usuarios")renderUsers();else renderPonto();
  if(openId&&$("#dTask").open)renderDetail();
 }
 
@@ -402,7 +426,7 @@ $("#fTask").addEventListener("submit",async e=>{
 document.addEventListener("click",async e=>{
  const b=e.target.closest("button,tr.rowlink");if(!b)return;
  if(b.hasAttribute("data-close")){b.closest("dialog").close();return}
- if(b.dataset.v){view=b.dataset.v;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));$("#vQuadro").classList.toggle("hide",view!=="quadro");$("#vLista").classList.toggle("hide",view!=="lista");$("#vPonto").classList.toggle("hide",view!=="ponto");render();return}
+ if(b.dataset.v){view=b.dataset.v;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));$("#vQuadro").classList.toggle("hide",view!=="quadro");$("#vLista").classList.toggle("hide",view!=="lista");$("#vPonto").classList.toggle("hide",view!=="ponto");$("#vUsuarios").classList.toggle("hide",view!=="usuarios");render();return}
  if(b.id==="bNew"){openForm();return}
  if(b.id==="bIn"){punch("in");return}
  if(b.id==="bOut"){punch("out");return}
@@ -441,11 +465,21 @@ async function load(){
  catch(e){$("#msg").textContent="Não foi possível carregar os dados agora: "+(e.message||e);$("#msg").classList.remove("hide")}
  loading=false;
 }
-function setOwner(v){owner=v;canComment=v;$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
+function setOwner(v){owner=v;canComment=v;$("#tabU").classList.toggle("hide",!owner);if(!owner&&view==="usuarios")$("[data-v=quadro]").click();gateCheck();$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
 async function checkToken(tk){try{const r=await fetch(API,{headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+tk}});if(!r.ok)return false;const j=await r.json();return !!(j.permissions&&j.permissions.push)}catch(e){return false}}
 $("#fLogin").addEventListener("submit",async e=>{e.preventDefault();const tk=$("#lP").value.trim();$("#lErr").textContent="Verificando…";if(!(await checkToken(tk))){$("#lErr").textContent="Esse código não dá acesso ao repositório painel-demandas. Gere um novo pelo botão acima.";return}token=tk;try{localStorage.setItem("painel_token",tk)}catch(x){}$("#lP").value="";$("#lErr").textContent="";$("#dLogin").close();setOwner(true);toast("Você entrou como responsável")});
 if(token)checkToken(token).then(ok=>{if(ok)setOwner(true);else{token="";try{localStorage.removeItem("painel_token")}catch(x){}}});
-load();
+const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+const norm=l=>l.trim().toLowerCase();
+function sess(){try{return JSON.parse(localStorage.getItem("painel_sessao")||"null")}catch(e){return null}}
+function gateCheck(){const s=sess();const ok=owner||(s&&users.some(u=>u.login===s.login&&u.hash===s.hash));document.body.classList.toggle("locked",!ok);$("#bSairV").classList.toggle("hide",owner||!ok)}
+$("#fGate").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#gU").value),pw=$("#gP").value;if(!loaded){$("#gErr").textContent="Carregando, tente de novo em instantes.";return}const u=users.find(x=>x.login===l);if(!u||u.hash!==await sha256(u.salt+":"+pw)){$("#gErr").textContent="Login ou senha incorretos.";return}try{localStorage.setItem("painel_sessao",JSON.stringify({login:u.login,hash:u.hash}))}catch(x){}$("#gErr").textContent="";$("#gP").value="";gateCheck();render()});
+$("#bLogin2").addEventListener("click",()=>{$("#dLogin").showModal();$("#lP").focus()});
+$("#bSairV").addEventListener("click",()=>{try{localStorage.removeItem("painel_sessao")}catch(x){}gateCheck()});
+function renderUsers(){$("#ulist").innerHTML=users.length?users.map(u=>`<div class="urow"><span><b>${esc(u.login)}</b> <span class="note">· cadastrado em ${fdt(u.createdAt)}</span></span><button class="ghost del" data-rmu="${esc(u.login)}">Remover</button></div>`).join(""):'<p class="note">Nenhum usuário cadastrado. Sem usuários, só você consegue abrir o painel.</p>'}
+$("#fUser").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#uL").value),pw=$("#uP").value;if(!l||!pw)return;if(users.some(u=>u.login===l)&&!(await ask(`O login "${l}" já existe. Trocar a senha dele?`)))return;const salt=uid(),hash=await sha256(salt+":"+pw);await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l);d.users.push({login:l,salt,hash,createdAt:Date.now()})},"Usuário");$("#uL").value="";$("#uP").value="";toast(`Usuário "${l}" cadastrado`)});
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-rmu]");if(!b||!owner)return;const l=b.dataset.rmu;if(await ask(`Remover o acesso de "${l}"?`))await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l)},"Remove usuário")});
+load().then(()=>{loaded=true});
 setInterval(()=>{if(!document.hidden)load()},owner?45000:90000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 }
