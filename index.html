@@ -277,26 +277,36 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const GH_OWNER="tiagomusicalize-boop",GH_REPO="painel-demandas",GH_DATA="dados";
 const API=`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}`;
 const SITE=`https://${GH_OWNER}.github.io/${GH_REPO}/`;
-let users=[],loaded=false,token="",owner=false,canComment=false,dataSha=null;
+let pollT=null,pollS=0,users=[],loaded=false,token="",owner=false,canComment=false,dataSha=null;
 try{token=localStorage.getItem("painel_token")||""}catch(e){}
 const hdr=()=>({Accept:"application/vnd.github+json",...(token?{Authorization:"Bearer "+token}:{})});
 const b64e=str=>{const by=new TextEncoder().encode(str);let b="";for(let i=0;i<by.length;i+=32768)b+=String.fromCharCode(...by.subarray(i,i+32768));return btoa(b)};
 const b64d=c=>new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g,"")),ch=>ch.charCodeAt(0)));
+let stale=false;
+const norm0=d=>{d.tasks=d.tasks||[];d.ponto=d.ponto||{};d.comments=d.comments||[];d.users=d.users||[];return d};
 async function readDB(){
  const r=await fetch(`${API}/contents/db.json?ref=${GH_DATA}&t=${Date.now()}`,{headers:hdr(),cache:"no-store"});
- if(r.status===404)return{data:{tasks:[],ponto:{},comments:[],users:[]},sha:null};
- if(!r.ok)throw new Error(r.status===403?"limite de consultas do GitHub atingido, tente em alguns minutos":"GitHub respondeu "+r.status);
- const j=await r.json();const d=JSON.parse(b64d(j.content));d.tasks=d.tasks||[];d.ponto=d.ponto||{};d.comments=d.comments||[];d.users=d.users||[];return{data:d,sha:j.sha};
+ if(r.status===404)return{data:norm0({}),sha:null};
+ if(!r.ok){
+  /* visitante sem código: se o limite de consultas da API acabou, lê a cópia pública (pode estar até 5 min atrasada) */
+  if(!token&&(r.status===403||r.status===429)){try{const x=await fetch(`https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/${GH_DATA}/db.json`,{cache:"no-store"});if(x.ok){stale=true;return{data:norm0(await x.json()),sha:null}}}catch(e){}}
+  throw new Error(r.status===403||r.status===429?"limite de consultas do GitHub atingido, tente em alguns minutos":r.status===401?"código de acesso inválido ou expirado":"GitHub respondeu "+r.status);
+ }
+ stale=false;
+ const j=await r.json();let txt;
+ if(j.content)txt=b64d(j.content);
+ else{/* arquivo acima de 1 MB: a API não manda o conteúdo junto, busca pelo blob */const b=await fetch(`${API}/git/blobs/${j.sha}`,{headers:hdr(),cache:"no-store"});if(!b.ok)throw new Error("GitHub respondeu "+b.status);txt=b64d((await b.json()).content)}
+ return{data:norm0(JSON.parse(txt)),sha:j.sha};
 }
 let chain=Promise.resolve();
 function mutate(fn,msg){
  const run=async()=>{
   for(let k=0;k<4;k++){
-   const{data,sha}=await readDB();fn(data);
+   const{data,sha}=await readDB();if(stale)throw new Error("sem conexão com o GitHub");fn(data);
    const r=await fetch(`${API}/contents/db.json`,{method:"PUT",headers:{...hdr(),"Content-Type":"application/json"},body:JSON.stringify({message:msg||"Atualiza painel",content:b64e(JSON.stringify(data)),branch:GH_DATA,...(sha?{sha}:{})})});
    if(r.ok){apply(data);return true}
    if(r.status===409||r.status===422)continue;
-   if(r.status===401){toast("Seu acesso expirou. Entre de novo em Acesso do responsável.");return false}
+   if(r.status===401||r.status===403){toast("Seu código de acesso não vale mais. Entre de novo em Sou o responsável.");return false}
    throw new Error("GitHub respondeu "+r.status);
   }
   throw new Error("conflito ao salvar, tente de novo");
@@ -320,19 +330,30 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function spans(t){const out=[];let s=null;for(const e of t.events||[]){if(e.t==="start"||e.t==="resume"){if(s===null)s=e.at}else if(e.t==="pause"||e.t==="done"){if(s!==null){out.push([s,e.at]);s=null}}}if(s!==null)out.push([s,null]);return out}
 function spent(t,a=0,b=Infinity){let ms=0;const n=Date.now();for(const[s,e]of spans(t)){const x=Math.max(s,a),y=Math.min(e??n,b);if(y>x)ms+=y-x}return ms}
 function pspans(day){const out=[];let s=null;for(const e of (ponto[day]?.events||[])){if(e.t==="in"){if(s===null)s=e.at}else if(s!==null){out.push([s,e.at]);s=null}}if(s!==null)out.push([s,null]);return out}
-function pworked(day){let ms=0;for(const[s,e]of pspans(day))ms+=(e??Date.now())-s;return ms}
-const clockedIn=()=>{const p=pspans(today());return p.length&&p[p.length-1][1]===null};
+const dayEnd=k=>{const[y,m,d]=k.split("-").map(Number);return new Date(y,m-1,d+1).getTime()};
+/* expediente aberto em dia que já acabou conta só até a meia-noite daquele dia */
+function pworked(day){let ms=0;const lim=Math.min(Date.now(),dayEnd(day));for(const[s,e]of pspans(day))ms+=Math.max(0,(e??lim)-s);return ms}
+const isOpen=day=>{const p=pspans(day);return !!(p.length&&p[p.length-1][1]===null)};
+const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return dk(d)};
+/* dia em que o expediente está aberto: hoje, ou ontem se a entrada foi antes da meia-noite */
+const openDay=()=>{if(isOpen(today()))return today();const y=yesterday(),p=pspans(y);return isOpen(y)&&Date.now()-p[p.length-1][0]<12*36e5?y:null};
+const clockedIn=()=>!!openDay();
 const running=()=>tasks.find(t=>t.status==="doing");
 
 /* ---------- escrita ---------- */
 async function saveTask(t){return mutate(d=>{const i=d.tasks.findIndex(x=>x.id===t.id);if(i>=0)d.tasks[i]=t;else d.tasks.push(t)},"Demanda: "+t.title)}
-async function savePonto(day,events){ponto[day]={date:day,events};return mutate(d=>{d.ponto[day]={date:day,events}},"Ponto "+day)}
+async function savePonto(days){for(const k in days)ponto[k]={date:k,events:days[k]};return mutate(d=>{for(const k in days)d.ponto[k]={date:k,events:days[k]}},"Ponto "+Object.keys(days).join(" "))}
 async function delFiles(paths){for(const p of paths){try{const r=await fetch(`${API}/contents/${p.split("/").map(encodeURIComponent).join("/")}?ref=main`,{headers:hdr()});if(!r.ok)continue;const j=await r.json();await fetch(`${API}/contents/${p.split("/").map(encodeURIComponent).join("/")}`,{method:"DELETE",headers:{...hdr(),"Content-Type":"application/json"},body:JSON.stringify({message:"Remove anexo",sha:j.sha,branch:"main"})})}catch(e){}}}
 async function punch(kind){
- const day=today(),ev=[...(ponto[day]?.events||[])];
+ const day=today(),now=Date.now(),ev=[...(ponto[day]?.events||[])],od=openDay(),days={};
  if(kind==="out"&&cfg.autoPause){const r=running();if(r)await taskAct(r,"pause",true)}
- ev.push({t:kind,at:Date.now()});await savePonto(day,ev);
- toast(kind==="in"?"Entrada registrada às "+ft(Date.now()):"Saída registrada às "+ft(Date.now()));
+ if(kind==="out"&&od&&od!==day){/* entrou ontem e está saindo hoje: fecha ontem à meia-noite e abre hoje às 0h */
+  const end=dayEnd(od);days[od]=[...(ponto[od]?.events||[]),{t:"out",at:end-1}];ev.push({t:"in",at:end})}
+ ev.push({t:kind,at:now});days[day]=ev;
+ const ok=await savePonto(days);
+ if(ok)toast(kind==="in"?"Entrada registrada às "+ft(now):"Saída registrada às "+ft(now));
+ else render();
+ return ok;
 }
 async function taskAct(t,act,silent){
  const n={...t,events:[...(t.events||[])]};const now=Date.now();
@@ -351,11 +372,12 @@ async function taskAct(t,act,silent){
 /* ---------- render ---------- */
 function filtered(){const q=$("#q").value.trim().toLowerCase(),c=$("#fc").value,ty=$("#ft").value;return tasks.filter(t=>(!c||tipo(t)+"|"+t.area===c)&&(!ty||tipo(t)===ty)&&(!q||(t.title+" "+(t.desc||"")).toLowerCase().includes(q)))}
 const pr=p=>({urgente:3,alta:2,normal:1,baixa:0}[p]??1);
+const showT=()=>owner||cfg.showTime;
 const lastAt=t=>(t.events||[]).reduce((m,e)=>Math.max(m,e.at),t.createdAt||0);
 function cardHTML(t){
  const nc=comments.filter(c=>c.task===t.id).length,na=(t.files||[]).length;
  const late=t.due&&t.status!=="done"&&t.due<today();
- return `<button class="cardx ${t.status} k-${tipo(t)}" data-id="${esc(t.id)}"><strong>${esc(t.title)}</strong><div class="meta"><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span><span class="chip">${esc(t.area)}</span>${prioChip(t.prio)}${t.due?`<span${late?' style="color:var(--danger);font-weight:600"':""}>Prazo ${esc(t.due.split("-").reverse().slice(0,2).join("/"))}</span>`:""}</div><div class="meta" style="margin-top:6px">${owner||cfg.showTime?`<span>⏱ ${fh(spent(t))}${t.est?" de "+esc(t.est)+"h":""}</span>`:""}${na?`<span>📎 ${na}</span>`:""}${nc?`<span>💬 ${nc}</span>`:""}<span>${t.status==="done"?"Entregue "+fdt(t.doneAt):"Atualizado "+fdt(lastAt(t))}</span></div></button>`;
+ return `<button class="cardx ${t.status} k-${tipo(t)}" data-id="${esc(t.id)}"><strong>${esc(t.title)}</strong><div class="meta"><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span><span class="chip">${esc(t.area)}</span>${prioChip(t.prio)}${t.due?`<span${late?' style="color:var(--danger);font-weight:600"':""}>Prazo ${esc(t.due.split("-").reverse().slice(0,2).join("/"))}</span>`:""}</div><div class="meta" style="margin-top:6px">${showT()?`<span>⏱ ${fh(spent(t))}${t.est?" de "+esc(t.est)+"h":""}</span>`:""}${na?`<span>📎 ${na}</span>`:""}${nc?`<span>💬 ${nc}</span>`:""}<span>${t.status==="done"?"Entregue "+fdt(t.doneAt):"Atualizado "+fdt(lastAt(t))}</span></div></button>`;
 }
 function renderBoard(){
  const f=filtered();
@@ -365,7 +387,7 @@ function renderBoard(){
 }
 function renderList(){
  const f=[...filtered()].sort((a,b)=>lastAt(b)-lastAt(a));
- $("#lista").innerHTML=f.length?`<table class="stack"><thead><tr><th>Demanda</th><th>Tipo</th><th>Área</th><th>Status</th><th>Início</th><th>Entrega</th><th>Tempo</th></tr></thead><tbody>${f.map(t=>`<tr class="rowlink k-${tipo(t)}" data-id="${esc(t.id)}"><td><b>${esc(t.title)}</b></td><td><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span></td><td>${esc(t.area)}</td><td><span class="st ${t.status}">${SL[t.status]}</span></td><td>${t.startedAt?fdt(t.startedAt):"—"}</td><td>${t.doneAt?fdt(t.doneAt):"—"}</td><td>${fh(spent(t))}</td></tr>`).join("")}</tbody></table>`:'<p class="empty">Nenhuma demanda cadastrada ainda.</p>';
+ $("#lista").innerHTML=f.length?`<table class="stack"><thead><tr><th>Demanda</th><th>Tipo</th><th>Área</th><th>Status</th><th>Início</th><th>Entrega</th>${showT()?"<th>Tempo</th>":""}</tr></thead><tbody>${f.map(t=>`<tr class="rowlink k-${tipo(t)}" data-id="${esc(t.id)}"><td><b>${esc(t.title)}</b></td><td><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span></td><td>${esc(t.area)}</td><td><span class="st ${t.status}">${SL[t.status]}</span></td><td>${t.startedAt?fdt(t.startedAt):"—"}</td><td>${t.doneAt?fdt(t.doneAt):"—"}</td>${showT()?`<td>${fh(spent(t))}</td>`:""}</tr>`).join("")}</tbody></table>`:'<p class="empty">Nenhuma demanda cadastrada ainda.</p>';
 }
 function renderPonto(){
  const days=new Set(Object.keys(ponto));for(const t of tasks)for(const e of t.events||[])days.add(dk(e.at));
@@ -376,8 +398,8 @@ function renderPonto(){
   const ps=pspans(k),worked=tasks.map(t=>[t,spent(t,a,b)]).filter(x=>x[1]>0).sort((p,q)=>q[1]-p[1]);
   const delivered=tasks.filter(t=>t.doneAt>=a&&t.doneAt<b);
   return `<h2>${esc(fday(k))} <span class="note" style="font-family:Manrope">· ${fh(pworked(k))} de expediente</span></h2>
-  <p>${ps.length?ps.map(([s,e])=>`Entrada ${ft(s)} → ${e?"saída "+ft(e):"<b>em expediente agora</b>"}`).join(" &nbsp;·&nbsp; "):'<span class="note">Sem marcação de ponto neste dia</span>'}</p>
-  ${worked.length?`<table class="stack"><thead><tr><th>Demanda trabalhada</th><th>Tipo</th><th>Tempo no dia</th><th>Situação atual</th></tr></thead><tbody>${worked.map(([t,ms])=>`<tr class="rowlink" data-id="${esc(t.id)}"><td>${esc(t.title)}${delivered.includes(t)?' <span class="chip">entregue neste dia</span>':""}</td><td>${TL[tipo(t)]}</td><td>${fh(ms)}</td><td><span class="st ${t.status}">${SL[t.status]}</span></td></tr>`).join("")}</tbody></table>`:""}`}).join("");
+  <p>${ps.length?ps.map(([s,e])=>`Entrada ${ft(s)} → ${e?"saída "+ft(e):k===openDay()?"<b>em expediente agora</b>":"<b>saída não marcada</b>"}`).join(" &nbsp;·&nbsp; "):'<span class="note">Sem marcação de ponto neste dia</span>'}</p>
+  ${worked.length?`<table class="stack"><thead><tr><th>Demanda trabalhada</th><th>Tipo</th>${showT()?"<th>Tempo no dia</th>":""}<th>Situação atual</th></tr></thead><tbody>${worked.map(([t,ms])=>`<tr class="rowlink" data-id="${esc(t.id)}"><td>${esc(t.title)}${delivered.includes(t)?' <span class="chip">entregue neste dia</span>':""}</td><td>${TL[tipo(t)]}</td>${showT()?`<td>${fh(ms)}</td>`:""}<td><span class="st ${t.status}">${SL[t.status]}</span></td></tr>`).join("")}</tbody></table>`:""}`}).join("");
 }
 function renderHead(){
  const r=running(),ci=clockedIn();
@@ -386,7 +408,7 @@ function renderHead(){
  $("#bIn").classList.toggle("hide",!owner||ci);$("#bOut").classList.toggle("hide",!owner||!ci);
  const c=$("#cur");
  if(r){c.classList.remove("hide");const st=[...(r.events||[])].reverse().find(e=>e.t==="start"||e.t==="resume");
-  c.innerHTML=`<div><span class="note">Em andamento desde ${st?ft(st.at):"—"}</span><br><b>${esc(r.title)}</b> · ${TL[tipo(r)]} · ${esc(r.area)} · ${fh(spent(r))} no total</div><div class="acts" style="margin:0">${owner?`<button class="warn" data-act="pause" data-id="${esc(r.id)}">Pausar</button><button class="dark" data-act="done" data-id="${esc(r.id)}">Concluir</button>`:""}<button data-id="${esc(r.id)}">Ver detalhes</button></div>`}
+  c.innerHTML=`<div><span class="note">Em andamento desde ${st?ft(st.at):"—"}</span><br><b>${esc(r.title)}</b> · ${TL[tipo(r)]} · ${esc(r.area)}${showT()?" · "+fh(spent(r))+" no total":""}</div><div class="acts" style="margin:0">${owner?`<button class="warn" data-act="pause" data-id="${esc(r.id)}">Pausar</button><button class="dark" data-act="done" data-id="${esc(r.id)}">Concluir</button>`:""}<button data-id="${esc(r.id)}">Ver detalhes</button></div>`}
  else c.classList.add("hide");
  const ws=weekStart();let wk=0;for(const k in ponto){const[y,m,d]=k.split("-").map(Number);if(new Date(y,m-1,d).getTime()>=ws)wk+=pworked(k)}
  $("#kHoje").textContent=fh(pworked(today()));$("#kSem").textContent=fh(wk);const ph=pworked(today()),jd=(+cfg.jd||0)*36e5,js=(+cfg.js||0)*36e5;$("#kHojeL").textContent=jd?`hoje, de ${fh(jd)} (${Math.round(ph/jd*100)}%)`:"trabalhado hoje (ponto)";$("#kSem").nextElementSibling.textContent=js?`nesta semana, de ${fh(js)} (${Math.round(wk/js*100)}%)`:"trabalhado nesta semana";
@@ -407,8 +429,10 @@ function attHTML(f,i){
 }
 async function renderDetail(){
  const t=tasks.find(x=>x.id===openId);if(!t){$("#dTask").close();return}
+ if($("#up")?.disabled)return;/* envio de arquivo em andamento: não redesenha */
+ const keep={cmt:$("#cmt")?.value,cmn:$("#cmn")?.value,focus:document.activeElement?.id,sel:document.activeElement?.selectionStart};
  $("#tdTitle").textContent=t.title;
- $("#tdMeta").innerHTML=`<span class="st ${t.status}">${SL[t.status]}</span><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span><span class="chip">${esc(t.area)}</span>${prioChip(t.prio)}<span>⏱ ${fh(spent(t))}${t.est?" de "+esc(t.est)+"h estimadas":""}</span>${t.due?`<span>Prazo ${esc(t.due.split("-").reverse().join("/"))}</span>`:""}${t.req?`<span>Solicitado por ${esc(t.req)}</span>`:""}`;
+ $("#tdMeta").innerHTML=`<span class="st ${t.status}">${SL[t.status]}</span><span class="chip ${tipo(t)}">${TL[tipo(t)]}</span><span class="chip">${esc(t.area)}</span>${prioChip(t.prio)}${showT()?`<span>⏱ ${fh(spent(t))}${t.est?" de "+esc(t.est)+"h estimadas":""}</span>`:""}${t.due?`<span>Prazo ${esc(t.due.split("-").reverse().join("/"))}</span>`:""}${t.req?`<span>Solicitado por ${esc(t.req)}</span>`:""}`;
  let a="";
  if(owner){const s=t.status;
   if(s==="todo")a+=`<button class="pri" data-act="start">▶ Iniciar</button>`;
@@ -425,21 +449,24 @@ async function renderDetail(){
  <ul class="tl">${ev.map(e=>`<li class="${e.t}"><b>${EV[e.t]||esc(e.t)}</b> <small>${new Date(e.at).toLocaleString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small></li>`).join("")}<li class="create"><b>Cadastrou</b> <small>${t.createdAt?fdt(t.createdAt):""}</small></li></ul>
  <h4>Arquivos (${(t.files||[]).length})</h4>
  <div class="att">${(t.files||[]).map(attHTML).join("")||'<div class="note">Nenhum arquivo anexado.</div>'}</div>
- ${owner?`<label for="up" style="margin-top:12px">Anexar arquivo (PDF, imagem, vídeo, áudio, documento; até 50 MB)</label><input id="up" type="file" multiple>`:""}
+ ${owner?`<label for="up" style="margin-top:12px">Anexar arquivo (PDF, imagem, vídeo, áudio, documento; até 25 MB)</label><input id="up" type="file" multiple>`:""}
  <h4>Comentários (${cs.length})</h4>
  <div>${cs.map(c=>`<div class="cm"><div class="who"><span><b>${esc(c.author||"Alguém")}</b> · ${fdt(c.at)}</span>${owner?`<button class="ghost del" data-rmc="${esc(c.id)}">Apagar</button>`:""}</div><p>${esc(c.text)}</p></div>`).join("")||'<div class="note">Nenhum comentário.</div>'}</div>
  ${canComment?`<label for="cmn">Seu nome</label><input id="cmn" maxlength="60" value="${esc(myName())}" placeholder="Ex.: Diretor"><label for="cmt">Novo comentário</label><textarea id="cmt" maxlength="3000" placeholder="Escreva uma observação, dúvida ou retorno"></textarea><div class="acts" style="margin-top:8px"><button class="pri" data-cm>Comentar</button></div>`:""}`;
+ /* o painel se atualiza sozinho: devolve o que estava sendo digitado */
+ if(keep.cmt!==undefined&&$("#cmt")){$("#cmt").value=keep.cmt;$("#cmn").value=keep.cmn}
+ if(keep.focus&&(keep.focus==="cmt"||keep.focus==="cmn")){const el=$("#"+keep.focus);el.focus();try{el.setSelectionRange(keep.sel,keep.sel)}catch(e){}}
 }
 function myName(){try{return localStorage.getItem("painel_nome")||(owner?cfg.resp:"")}catch(e){return owner?cfg.resp:""}}
 function openTask(id){openId=id;renderDetail();if(!$("#dTask").open)$("#dTask").showModal()}
-function ask(txt){return new Promise(r=>{$("#askTxt").textContent=txt;const d=$("#dAsk");d.showModal();const done=v=>{d.close();$("#askYes").onclick=$("#askNo").onclick=null;r(v)};$("#askYes").onclick=()=>done(true);$("#askNo").onclick=()=>done(false)})}
+function ask(txt){return new Promise(r=>{$("#askTxt").textContent=txt;const d=$("#dAsk");let v=false;$("#askYes").onclick=()=>{v=true;d.close()};$("#askNo").onclick=()=>d.close();d.onclose=()=>{d.onclose=$("#askYes").onclick=$("#askNo").onclick=null;r(v)};d.showModal()})}
 
 /* ---------- formulário ---------- */
 let editing=null;
 function buildAreas(){$("#fC").innerHTML=grp("ti")+grp("ped");$("#fc").innerHTML=`<option value="">Todas as áreas</option>`+grp("ti")+grp("ped")}
 const grp=ty=>`<optgroup label="${TL[ty]}">${AR[ty].map(a=>`<option value="${ty}|${esc(a)}">${esc(a)}</option>`).join("")}</optgroup>`;
 buildAreas();
-function fillAreas(ty,sel){$("#fC").value=ty+"|"+(sel&&AR[ty].includes(sel)?sel:AR[ty][0])}
+function fillAreas(ty,sel){if(sel&&!AR[ty].includes(sel)){const o=document.createElement("option");o.value=ty+"|"+sel;o.textContent=sel;$("#fC").querySelector(`optgroup[label="${TL[ty]}"]`).appendChild(o)}$("#fC").value=ty+"|"+(sel||AR[ty][0])}
 document.querySelectorAll('input[name=tp]').forEach(r=>r.addEventListener("change",()=>fillAreas(r.value)));
 $("#fC").addEventListener("change",()=>{const ty=$("#fC").value.split("|")[0];document.querySelector(`input[name=tp][value=${ty}]`).checked=true});
 function openForm(t){editing=t||null;const ty=t?tipo(t):"ti";document.querySelector(`input[name=tp][value=${ty}]`).checked=true;fillAreas(ty,t?.area);$("#fTitle").textContent=t?"Editar demanda":"Nova demanda";$("#fT").value=t?.title||"";$("#fE").value=t?.est||"";$("#fP").value=t?.prio||"normal";$("#fD").value=t?.due||"";$("#fS").value=t?.req||"";$("#fX").value=t?.desc||"";$("#dForm").showModal();$("#fT").focus()}
@@ -450,7 +477,7 @@ $("#fTask").addEventListener("submit",async e=>{
  Object.assign(base,{title,tipo:$("#fC").value.split("|")[0],est:$("#fE").value||"",area:$("#fC").value.split("|").slice(1).join("|"),prio:$("#fP").value,due:$("#fD").value||"",req:$("#fS").value.trim(),desc:$("#fX").value.trim(),updatedAt:Date.now()});
  $("#dForm").close();
  const i=tasks.findIndex(x=>x.id===base.id);if(i>=0)tasks[i]=base;else tasks.push(base);render();
- await saveTask(base);toast(editing?"Demanda atualizada":"Demanda cadastrada");
+ const ed=!!editing;if(await saveTask(base))toast(ed?"Demanda atualizada":"Demanda cadastrada");
 });
 
 /* ---------- eventos ---------- */
@@ -467,7 +494,7 @@ document.addEventListener("click",async e=>{
  if(b.hasAttribute("data-delete")&&t){$("#dTask").close();if(await ask(`Excluir a demanda "${t.title}"? Os arquivos anexados também serão apagados. Isso não pode ser desfeito.`)){tasks=tasks.filter(x=>x.id!==t.id);render();await mutate(d=>{d.tasks=d.tasks.filter(x=>x.id!==t.id);d.comments=d.comments.filter(c=>c.task!==t.id)},"Exclui demanda");delFiles((t.files||[]).map(f=>f.id));toast("Demanda excluída")}else openTask(t.id);return}
  if(b.dataset.rmf!==undefined&&t){const f=t.files[+b.dataset.rmf];if(!f)return;$("#dTask").close();const ok=await ask(`Remover o arquivo "${f.name}"? Ele será apagado definitivamente.`);if(ok){const n={...t,files:t.files.filter(x=>x.id!==f.id),updatedAt:Date.now()};tasks[tasks.indexOf(t)]=n;await saveTask(n);delFiles([f.id]).catch(()=>{});toast("Arquivo removido")}openTask(t.id);return}
  if(b.dataset.rmc){const id=b.dataset.rmc;await mutate(d=>{d.comments=d.comments.filter(c=>c.id!==id)},"Apaga comentário");return}
- if(b.hasAttribute("data-cm")&&t){const v=$("#cmt").value.trim(),nm=$("#cmn").value.trim();if(!v)return;if(!nm){toast("Escreva seu nome antes de comentar");$("#cmn").focus();return}try{localStorage.setItem("painel_nome",nm)}catch(e){}b.disabled=true;const c={id:uid(),task:t.id,text:v,author:nm,at:Date.now()};await mutate(d=>{d.comments.push(c)},"Comentário");b.disabled=false;const cm=$("#cmt");if(cm)cm.value="";return}
+ if(b.hasAttribute("data-cm")&&t){const v=$("#cmt").value.trim(),nm=$("#cmn").value.trim();if(!v)return;if(!nm){toast("Escreva seu nome antes de comentar");$("#cmn").focus();return}try{localStorage.setItem("painel_nome",nm)}catch(e){}b.disabled=true;const c={id:uid(),task:t.id,text:v,author:nm,at:Date.now()};const cm=$("#cmt");if(cm)cm.value="";const ok=await mutate(d=>{d.comments.push(c)},"Comentário");b.disabled=false;if(!ok){const c2=$("#cmt");if(c2&&!c2.value)c2.value=v}return}
  if(b.id==="bLogin"){$("#dLogin").showModal();$("#lP").focus();return}
  if(b.id==="bLogout"){token="";try{localStorage.removeItem("painel_token")}catch(e){}setOwner(false);toast("Você saiu");return}
  if(t&&!inDlg){openTask(t.id)}
@@ -492,29 +519,30 @@ renderHead();renderBoard();
 let loading=false;
 async function load(){
  if(loading)return;loading=true;
- try{const{data}=await readDB();$("#msg").classList.add("hide");apply(data)}
+ try{const{data}=await readDB();loaded=true;$("#msg").textContent="Sem conexão direta com o GitHub (limite de consultas). Mostrando a cópia pública, que pode estar até 5 minutos atrasada.";$("#msg").classList.toggle("hide",!stale);apply(data)}
  catch(e){$("#msg").textContent="Não foi possível carregar os dados agora: "+(e.message||e);$("#msg").classList.remove("hide")}
  loading=false;
 }
-function setOwner(v){owner=v;canComment=v;$("#bCfg").classList.toggle("hide",!owner);gateCheck();$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
-async function checkToken(tk){try{const r=await fetch(API+"?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+tk}});if(!r.ok)return false;const j=await r.json();return !!(j.permissions&&j.permissions.push)}catch(e){return false}}
-$("#fLogin").addEventListener("submit",async e=>{e.preventDefault();const tk=$("#lP").value.trim();$("#lErr").textContent="Verificando…";if(!(await checkToken(tk))){$("#lErr").textContent="Esse código não dá acesso ao repositório painel-demandas. Confira se copiou o código inteiro (começa com ghp_) e se marcou a opção public_repo.";return}token=tk;try{localStorage.setItem("painel_token",tk)}catch(x){}$("#lP").value="";$("#lErr").textContent="";$("#dLogin").close();setOwner(true);toast("Você entrou como responsável")});
-if(token)checkToken(token).then(ok=>{if(ok)setOwner(true);else{token="";try{localStorage.removeItem("painel_token")}catch(x){}}});
+function setOwner(v){owner=v;canComment=v;setPoll();$("#bCfg").classList.toggle("hide",!owner);gateCheck();$("#bNew").classList.toggle("hide",!owner);$("#bLogin").classList.toggle("hide",owner);$("#bLogout").classList.toggle("hide",!owner);render()}
+/* true = código válido; false = código recusado; null = não deu para conferir agora (rede, limite) */
+async function checkToken(tk){try{const r=await fetch(API+"?t="+Date.now(),{cache:"no-store",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+tk}});if(r.status===401)return false;if(!r.ok)return r.status===404?false:null;const j=await r.json();return !!(j.permissions&&j.permissions.push)}catch(e){return null}}
+$("#fLogin").addEventListener("submit",async e=>{e.preventDefault();const tk=$("#lP").value.trim();$("#lErr").textContent="Verificando…";const ck=await checkToken(tk);if(ck===null){$("#lErr").textContent="Não consegui falar com o GitHub agora. Confira a internet e tente de novo.";return}if(!ck){$("#lErr").textContent="Esse código não dá acesso ao repositório painel-demandas. Confira se copiou o código inteiro (começa com ghp_) e se marcou a opção public_repo.";return}token=tk;try{localStorage.setItem("painel_token",tk)}catch(x){}$("#lP").value="";$("#lErr").textContent="";$("#dLogin").close();setOwner(true);toast("Você entrou como responsável")});
+if(token)checkToken(token).then(ok=>{if(ok!==false)setOwner(true);else{token="";try{localStorage.removeItem("painel_token")}catch(x){}gateCheck()}});
 const sha256=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
 const norm=l=>l.trim().toLowerCase();
 function sess(){try{return JSON.parse(localStorage.getItem("painel_sessao")||"null")}catch(e){return null}}
-function gateCheck(){const s=sess();const ok=owner||(s&&users.some(u=>u.login===s.login&&u.hash===s.hash));document.body.classList.toggle("locked",!ok);$("#bSairV").classList.toggle("hide",owner||!ok)}
+function gateCheck(){const s=sess();const ok=owner||(token&&!loaded)||(s&&(!loaded||users.some(u=>u.login===s.login&&u.hash===s.hash)));document.body.classList.toggle("locked",!ok);$("#bSairV").classList.toggle("hide",owner||!ok)}
 $("#fGate").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#gU").value),pw=$("#gP").value.trim();$("#gErr").textContent="Verificando…";
- if(/^(ghp_|github_pat_)/.test(pw)){if(await checkToken(pw)){token=pw;try{localStorage.setItem("painel_token",pw)}catch(x){}$("#gP").value="";$("#gErr").textContent="";setOwner(true);toast("Você entrou como responsável");load()}else $("#gErr").textContent="Esse código do GitHub não dá acesso ao painel. Gere um novo em Sou o responsável.";return}
+ if(/^(ghp_|github_pat_)/.test(pw)){const ck=await checkToken(pw);if(ck===null){$("#gErr").textContent="Não consegui falar com o GitHub agora. Confira a internet e tente de novo.";return}if(ck){token=pw;try{localStorage.setItem("painel_token",pw)}catch(x){}$("#gP").value="";$("#gErr").textContent="";setOwner(true);toast("Você entrou como responsável");load()}else $("#gErr").textContent="Esse código do GitHub não dá acesso ao painel. Gere um novo em Sou o responsável.";return}
  try{const{data}=await readDB();loaded=true;apply(data)}catch(x){$("#gErr").textContent="Não consegui carregar os usuários agora: "+(x.message||x);return}
  const u=users.find(x=>x.login===l);if(!u||u.hash!==await sha256(u.salt+":"+pw)){$("#gErr").textContent="Login ou senha incorretos.";return}try{localStorage.setItem("painel_sessao",JSON.stringify({login:u.login,hash:u.hash}))}catch(x){}$("#gErr").textContent="";$("#gP").value="";gateCheck();render()});
 $("#bLogin2").addEventListener("click",()=>{$("#dLogin").showModal();$("#lP").focus()});
 $("#bSairV").addEventListener("click",()=>{try{localStorage.removeItem("painel_sessao")}catch(x){}gateCheck()});
 function renderUsers(){$("#ulist").innerHTML=users.length?users.map(u=>`<div class="urow"><span><b>${esc(u.login)}</b> <span class="note">· cadastrado em ${fdt(u.createdAt)}</span></span><button class="ghost del" data-rmu="${esc(u.login)}">Remover</button></div>`).join(""):'<p class="note">Nenhum usuário cadastrado. Sem usuários, só você consegue abrir o painel.</p>'}
-$("#fUser").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#uL").value),pw=$("#uP").value;if(!l||!pw)return;if(users.some(u=>u.login===l)&&!(await ask(`O login "${l}" já existe. Trocar a senha dele?`)))return;const salt=uid(),hash=await sha256(salt+":"+pw);if(await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l);d.users.push({login:l,salt,hash,createdAt:Date.now()})},"Usuário")){$("#uL").value="";$("#uP").value="";toast(`Usuário "${l}" cadastrado`)}});
+$("#fUser").addEventListener("submit",async e=>{e.preventDefault();const l=norm($("#uL").value),pw=$("#uP").value.trim();if(!l||!pw)return;if(users.some(u=>u.login===l)&&!(await ask(`O login "${l}" já existe. Trocar a senha dele?`)))return;const salt=uid(),hash=await sha256(salt+":"+pw);if(await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l);d.users.push({login:l,salt,hash,createdAt:Date.now()})},"Usuário")){$("#uL").value="";$("#uP").value="";toast(`Usuário "${l}" cadastrado`)}});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-rmu]");if(!b||!owner)return;const l=b.dataset.rmu;if(await ask(`Remover o acesso de "${l}"?`))await mutate(d=>{d.users=(d.users||[]).filter(u=>u.login!==l)},"Remove usuário")});
 function applyCfg(c){cfg={...CFG0,...(c||{})};AR={ti:cfg.areasTi&&cfg.areasTi.length?cfg.areasTi:CFG0.areasTi,ped:cfg.areasPed&&cfg.areasPed.length?cfg.areasPed:CFG0.areasPed};
- const fv=$("#fc").value;buildAreas();$("#fc").value=fv;
+ const fv=$("#fc").value,fcv=$("#fC").value;buildAreas();$("#fc").value=fv;if(fcv){const[ty,...ar]=fcv.split("|");fillAreas(ty,ar.join("|"))}
  const nm=String(cfg.nome||CFG0.nome),sp=nm.lastIndexOf(" ");$("#cTitle").innerHTML=sp>0?esc(nm.slice(0,sp))+" <em>"+esc(nm.slice(sp+1))+"</em>":esc(nm);document.title=nm;$("#gate h1").textContent=nm;
  $("#cBrand").textContent=cfg.marca||"";$("#cBrand").classList.toggle("hide",!cfg.marca);document.querySelector("#gate .brand").textContent=cfg.marca||"";$("#cSub").textContent=cfg.sub||"";
  if(/^#[0-9a-f]{6}$/i.test(cfg.cor||""))document.documentElement.style.setProperty("--y",cfg.cor);
@@ -530,8 +558,8 @@ const dl=(name,txt,type)=>{const a=document.createElement("a");a.href=URL.create
 $("#bExpJ").addEventListener("click",async()=>{try{const{data}=await readDB();const c={...data};delete c.users;dl(`painel-backup-${today()}.json`,JSON.stringify(c,null,2),"application/json")}catch(e){toast("Não foi possível gerar o backup: "+(e.message||e))}});
 $("#bExpC").addEventListener("click",()=>{const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';const rows=[["Demanda","Tipo","Área","Status","Prioridade","Prazo","Solicitado por","Início","Entrega","Tempo (h)","Estimativa (h)"]].concat(tasks.map(t=>[t.title,TL[tipo(t)],t.area,SL[t.status],t.prio,t.due,t.req,t.startedAt?fdt(t.startedAt):"",t.doneAt?fdt(t.doneAt):"",(spent(t)/36e5).toFixed(2).replace(".",","),t.est]));dl(`demandas-${today()}.csv`,"\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n"),"text/csv")});
 $("#bLogout2").addEventListener("click",()=>{$("#dCfg").close();$("#bLogout").click()});
-load().then(()=>{loaded=true});
-let pollT=null,pollS=0;function setPoll(){const sec=owner?45:(+cfg.upd||90);if(sec===pollS)return;pollS=sec;clearInterval(pollT);pollT=setInterval(()=>{if(!document.hidden)load()},sec*1000)}setPoll();
+gateCheck();load();
+function setPoll(){const sec=owner?45:(+cfg.upd||90);if(sec===pollS)return;pollS=sec;clearInterval(pollT);pollT=setInterval(()=>{if(!document.hidden)load()},sec*1000)}setPoll();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 }
 </script>
